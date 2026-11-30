@@ -35,7 +35,8 @@ async function buildPlan(sb) {
     sb.from('project_steps').select('project_id,owner,start_date,end_date,hidden'), sb.from('project_comments').select('project_id,author,week_start,source').eq('week_start', ws)])
   const live = (projects || []).filter((p) => !p.archived_at && p.status !== 'done')
   const st = (steps || []).filter((s) => !s.hidden)
-  const activeFor = (p) => { const ps = st.filter((s) => s.project_id === p.id); return ps.length ? ps.some((s) => s.start_date <= we && s.end_date >= ws) : ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) }
+  // правило то же, что в дашборде: не спрашиваем по завершённым, ожидающим, архивным и по «родителям» без своих этапов
+  const activeFor = (p) => { if (p.status === 'wait') return false; const ps = st.filter((s) => s.project_id === p.id); if (ps.length) return ps.some((s) => s.start_date <= we && s.end_date >= ws); if ((projects || []).some((x) => x.parent_id === p.id && !x.archived_at)) return false; return ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) }
   const plan = []
   for (const m of team || []) {
     if (m.active === false) continue

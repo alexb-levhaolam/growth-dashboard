@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { T, L } from './i18n'
 import WeekPicker from './WeekPicker'
 import { supabase } from '../lib/supabase'
-import { C, PST, HEALTH, DIR_COLORS, catOf, dirLabel, weekLabel, dm, recentWeeks, overlapsWeek, mineOf, Pill, Dot, btn, input, HealthPick, PhotoAttach, Chips, saveReport } from './pmlib'
+import { needsReport, C, PST, HEALTH, DIR_COLORS, catOf, dirLabel, weekLabel, dm, recentWeeks, overlapsWeek, mineOf, Pill, Dot, btn, input, HealthPick, PhotoAttach, Chips, saveReport } from './pmlib'
 
 // ═══ МОЙ ОТЧЁТ ЗА НЕДЕЛЮ ═══
 // Каждый понедельник — что сделано за прошедшую неделю по каждому своему проекту.
@@ -12,11 +12,11 @@ export default function MyReport({ projects, steps, comments, profile, ce, onOpe
   const live = projects.filter((p) => !p.archived_at && p.status !== 'done')
   const mine = mineOf(live, steps, profile.name)
   const stepsOf = (id) => steps.filter((s) => s.project_id === id)
-  const active = mine.filter((p) => { const st = stepsOf(p.id); return st.length ? st.some((s) => overlapsWeek(s, ws)) : ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) })
+  const active = mine.filter((p) => needsReport(p, steps, projects, ws))
   const myRep = (p) => comments.find((c) => c.project_id === p.id && c.week_start === ws && c.author === profile.name && c.source !== 'sheet')
   const done = active.filter(myRep).length
   const stat = (t, bg, col) => <span style={{ fontSize: 13, fontWeight: 600, background: bg, color: col, border: `1px solid ${C.line}`, borderRadius: 999, padding: '6px 12px' }}>{t}</span>
-  const wkStat = (w) => { const a = mine.filter((p) => { const st = stepsOf(p.id); return st.length ? st.some((s) => overlapsWeek(s, w)) : ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) }); const ok = a.filter((p) => comments.some((c) => c.project_id === p.id && c.week_start === w && c.author === profile.name && c.source !== 'sheet')).length; return a.length ? (ok === a.length ? ' ✓' : L(` · нет ${a.length - ok}`, ` · missing ${a.length - ok}`)) : '' }
+  const wkStat = (w) => { const a = mine.filter((p) => needsReport(p, steps, projects, w)); const ok = a.filter((p) => comments.some((c) => c.project_id === p.id && c.week_start === w && c.author === profile.name && c.source !== 'sheet')).length; return a.length ? (ok === a.length ? ' ✓' : L(` · нет ${a.length - ok}`, ` · missing ${a.length - ok}`)) : '' }
 
   return <div style={{ color: C.ink, display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 1000 }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>

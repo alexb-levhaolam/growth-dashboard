@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { S, PROJ_ST, Linkify, ACC } from '../lib/ui'
-import { HEALTH, iso, lastWeekStart, weekLabel, overlapsWeek, mineOf, isMe } from '../pm/pmlib'
+import { needsReport, HEALTH, iso, lastWeekStart, weekLabel, overlapsWeek, mineOf, isMe } from '../pm/pmlib'
 
 // ═══ ГЛАВНАЯ ═══
 const fmt = (v) => v == null || isNaN(v) ? '—' : Math.round(v).toLocaleString('ru-RU')
@@ -58,7 +58,7 @@ export default function Home({ profile, rep, projects, comments, mPlans, navTo, 
   const healthOf = (p) => { const hs = wkReps(p).map((c) => c.health || 'green'); return hs.includes('red') ? 'red' : hs.includes('amber') ? 'amber' : hs.length ? 'green' : null }
   const attention = active.filter(activeIn).map((p) => ({ p, h: healthOf(p), own: wkReps(p).some((c) => isMe(p.owner, c.author)) })).filter((x) => !x.own || x.h === 'red' || x.h === 'amber')
     .sort((a, b) => ({ red: 0, amber: 1 }[a.h] ?? 2) - ({ red: 0, amber: 1 }[b.h] ?? 2))
-  const myLive = mineOf(projects.filter((p) => !p.archived_at && p.status !== 'done'), steps, profile.name).filter((p) => { const st = steps.filter((s) => s.project_id === p.id); return st.length ? st.some((s) => overlapsWeek(s, lw)) : ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) })
+  const myLive = mineOf(projects, steps, profile.name).filter((p) => needsReport(p, steps, projects, lw))
   const myMissing = myLive.filter((p) => !comments.some((c) => c.project_id === p.id && String(c.week_start).slice(0, 10) === lw && c.author === profile.name && c.source !== 'sheet'))
   const recent = [...comments].sort((a, b) => String(b.week_start || '').localeCompare(String(a.week_start || '')) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 8)
 

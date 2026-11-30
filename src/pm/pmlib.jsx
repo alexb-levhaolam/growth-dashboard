@@ -31,6 +31,17 @@ export const lastWeekStart = () => addDays(monday(new Date()), -7)
 const MG = [T('января'), T('февраля'), T('марта'), T('апреля'), T('мая'), T('июня'), T('июля'), T('августа'), T('сентября'), T('октября'), T('ноября'), T('декабря')]
 export const weekLabel = (ws) => { const a = parse(ws), b = addDays(a, 6); return a.getMonth() === b.getMonth() ? a.getDate() + '–' + b.getDate() + ' ' + MG[b.getMonth()] : a.getDate() + ' ' + MG[a.getMonth()] + ' – ' + b.getDate() + ' ' + MG[b.getMonth()] }
 export const dm = (s) => { const d = parse(s); return d ? String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') : '' }
+export const ACTIVE_ST = ['progress', 'test', 'test_prep', 'risk', 'blocked']
+// Нужен ли отчёт по проекту за неделю. Не спрашиваем: завершённые, в ожидании, архивные;
+// у проекта с подпроектами и без своих этапов — отчитываются подпроекты; иначе нужен свой этап в эти даты
+// (или, если этапов нет совсем, статус «в работе / тест / риск»).
+export const needsReport = (p, steps, projects, ws) => {
+  if (!p || p.archived_at || p.status === 'done' || p.status === 'wait') return false
+  const own = steps.filter((s) => s.project_id === p.id)
+  if (own.length) return own.some((s) => overlapsWeek(s, ws))
+  if (projects.some((x) => x.parent_id === p.id && !x.archived_at)) return false
+  return ACTIVE_ST.includes(p.status)
+}
 export const overlapsWeek = (step, ws) => { const a = parse(ws), b = addDays(a, 6); return parse(step.start_date) <= b && parse(step.end_date) >= a }
 export const recentWeeks = (n) => Array.from({ length: n }, (_, i) => iso(addDays(lastWeekStart(), -7 * i)))
 
