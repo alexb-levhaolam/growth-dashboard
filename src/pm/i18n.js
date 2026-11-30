@@ -4,6 +4,8 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Статус проекта": "Project status",
+"Статус проекта — нажми, чтобы изменить": "Project status — click to change",
 " (нет данных)": " (no data)",
 " · в архиве с ": " · archived on ",
 " · завершён ": " · completed ",

@@ -42,7 +42,11 @@ export default function ProjectModal({ project: p, allProjects, steps, comments,
               : <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.25 }}>{p.name}</span>}
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexShrink: 0 }}>
-            <Pill cfg={st} />
+            {ce ? <select value={PST[p.status] ? p.status : 'wait'} aria-label={T('Статус проекта')} title={T('Статус проекта — нажми, чтобы изменить')}
+                onChange={(e) => { const v = e.target.value; const patch = { status: v }; if (v === 'done' && !p.date_done) patch.date_done = new Date().toISOString().slice(0, 10); if (v === 'progress' && !p.date_start) patch.date_start = new Date().toISOString().slice(0, 10); upProj(patch) }}
+                style={{ height: 32, border: 'none', borderRadius: 999, padding: '0 28px 0 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', backgroundColor: st[1], color: st[2], appearance: 'none', WebkitAppearance: 'none', backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23666' fill='none' stroke-width='1.5'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 11px center' }}>
+                {Object.entries(PST).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}
+              </select> : <Pill cfg={st} />}
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}><Avatar name={p.owner} size={24} />{p.owner}</span>
             <button onClick={onClose} aria-label={T("Закрыть")} style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${C.line}`, background: '#fff', cursor: 'pointer', fontSize: 15 }}>✕</button>
           </div>
