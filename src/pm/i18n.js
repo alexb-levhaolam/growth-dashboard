@@ -4,6 +4,20 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Архивный месяц: задачи и описания показаны так, как были в отчёте. Прогресс по задачам для этого периода не считается.": "Archived month: tasks and descriptions are shown as they were in the report. Task progress isn't tracked for this period.",
+"Открыть проект": "Open project",
+"Закрыть": "Close",
+"Недельные отчёты за месяц": "Weekly reports this month",
+"Отчётов за этот месяц нет.": "No reports this month.",
+"Дальше": "Next",
+
+"ID проекта": "Project ID",
+"только администратор": "admins only",
+"Меняю…": "Changing…",
+"Сменить ID": "Change ID",
+"Не удалось сменить ID: ": "Couldn't change ID: ",
+"Проект не связан с таблицей Workshop.": "Not linked to the Workshop sheet.",
+
 "Изменить отчёт": "Edit report",
 "Удалить отчёт": "Delete report",
 "Удалить этот отчёт? Его нельзя будет вернуть.": "Delete this report? It can't be restored.",

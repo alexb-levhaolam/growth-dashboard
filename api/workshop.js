@@ -79,7 +79,9 @@ async function runSync(tabs, sb) {
       workshop_subs: subs.map((s) => ({ id: s.id, name: s.name, owner: s.owner, exp: s.exp ?? 0 })),
       workshop_synced_at: now,
     };
-    let row = byWs[T] || byId[T] || p.oldIds.map((o) => byId[o]).find(Boolean);
+    // старый проект 2026 привязываем по Old ID, только если он ещё не привязан к другому проекту из таблицы
+    const freeOld = (ids, me) => ids.map((o) => byId[o]).find((r) => r && (!r.workshop_id || r.workshop_id === me))
+    let row = byWs[T] || (byId[T] && (!byId[T].workshop_id || byId[T].workshop_id === T) ? byId[T] : null) || freeOld(p.oldIds, T);
     if (row) {
       // ручные правки в дашборде важнее таблицы: такие поля не перезаписываем
       const manual = new Set(Array.isArray(row.manual_fields) ? row.manual_fields : []);
@@ -92,6 +94,7 @@ async function runSync(tabs, sb) {
       const { error } = await sb.from('projects').insert(row); if (error) throw new Error(`${T}: ${error.message}`);
       res.created.push(T);
     }
+    byId[row.id] = row; byWs[T] = row;
     // недельные комментарии: ячейка Roadmap = неделя этапа = Timeline «Week N»
     const want = [];
     for (const id of [T, ...subs.map((s) => s.id)]) {
@@ -117,11 +120,13 @@ async function runSync(tabs, sb) {
       const sSteps = steps[s.id] || []; const ss = sSteps.map((x) => x.start).sort((a, b) => a - b), se = sSteps.map((x) => x.end).sort((a, b) => a - b);
       const sf = { workshop_id: s.id, name: s.name || s.id, owner: s.owner || row.owner || '—', parent_id: row.id, category: CAT[String(s.stage || '').split(',')[0].trim()] || row.category || 'other',
         description: String(s.desc || s.brief || '').trim().slice(0, 2000), expected_sales: s.exp ?? null, baseline: byPid[s.id]?.base ?? null, date_start: ss[0] ? iso(ss[0]) : null, date_done: se.length ? iso(se[se.length - 1]) : null, workshop_synced_at: now };
-      let sr = byWs[s.id] || byId[s.id] || s.oldIds.map((o) => byId[o]).find(Boolean);
+      let sr = byWs[s.id] || (byId[s.id] && (!byId[s.id].workshop_id || byId[s.id].workshop_id === s.id) ? byId[s.id] : null) || freeOld(s.oldIds, s.id);
+      if (sr && sr.id === row.id) sr = null;
       if (sr) { const man = new Set(Array.isArray(sr.manual_fields) ? sr.manual_fields : []); const upd = {}; Object.keys(sf).forEach((k) => { if (!man.has(k)) upd[k] = sf[k]; });
         const { error } = await sb.from('projects').update(upd).eq('id', sr.id); if (error) throw new Error(`${s.id}: ${error.message}`); sr = { ...sr, ...upd }; }
       else { sr = { id: s.id, ...sf, status: sSteps.some((x) => STEP_ST(x.status) === 'doing') ? 'progress' : 'wait', priority: 'current', sort_order: ++maxSort };
-        const { error } = await sb.from('projects').insert(sr); if (error) throw new Error(`${s.id}: ${error.message}`); res.subsCreated.push(s.id); byId[s.id] = sr; byWs[s.id] = sr; }
+        const { error } = await sb.from('projects').insert(sr); if (error) throw new Error(`${s.id}: ${error.message}`); res.subsCreated.push(s.id); }
+      byId[sr.id] = sr; byWs[s.id] = sr;
       rowOf[s.id] = sr;
     }
     // этапы из Timeline → project_steps (этапы, изменённые или удалённые в дашборде, не трогаем)

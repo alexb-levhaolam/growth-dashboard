@@ -103,6 +103,21 @@ function Reports({ p, fam, famComments, profile, ce, reload, onOpen }) {
   </div>
 }
 
+// смена ID проекта (только администратор): отчёты, этапы, продажи, подпроекты переезжают вместе с ним
+function RenameId({ p, onOpen, reload }) {
+  const [v, setV] = useState(p.id); const [busy, setBusy] = useState(false)
+  const go = async () => { const nv = v.trim(); if (!nv || nv === p.id) return
+    if (!confirm(L(`Сменить ID «${p.id}» на «${nv}»? Отчёты, этапы, продажи и подпроекты останутся с проектом.`, `Change ID “${p.id}” to “${nv}”? Reports, steps, sales and subprojects stay with the project.`))) return
+    setBusy(true); const { error } = await supabase.rpc('rename_project', { old_id: p.id, new_id: nv }); setBusy(false)
+    if (error) { alert(T('Не удалось сменить ID: ') + error.message); return }
+    await reload(); onOpen(nv) }
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: `1px solid ${C.line}`, paddingTop: 14 }}>
+    <span style={{ fontSize: 13, fontWeight: 600 }}>{T('ID проекта')} <span style={{ fontWeight: 400, color: C.ink4 }}>· {T('только администратор')}</span></span>
+    <div style={{ display: 'flex', gap: 8 }}><input value={v} onChange={(e) => setV(e.target.value.toUpperCase())} aria-label={T('ID проекта')} style={{ ...input, fontFamily: 'ui-monospace, Consolas, monospace' }} /><button onClick={go} disabled={busy || !v.trim() || v.trim() === p.id} style={{ ...btn(false), whiteSpace: 'nowrap', opacity: v.trim() && v.trim() !== p.id ? 1 : 0.5 }}>{busy ? T('Меняю…') : T('Сменить ID')}</button></div>
+    <span style={{ fontSize: 12, color: C.ink4, lineHeight: 1.45 }}>{p.workshop_id ? L(`Связь с таблицей Workshop: ${p.workshop_id}. Она сохранится при смене ID.`, `Linked to Workshop row ${p.workshop_id}. The link is kept when the ID changes.`) : T('Проект не связан с таблицей Workshop.')}</span>
+  </div>
+}
+
 // один отчёт в ленте: автор правит свой, администратор — любой
 function FeedItem({ c, p, fam, profile, ce, onOpen, reload }) {
   const isA = profile.role === 'admin'
@@ -210,6 +225,7 @@ function Info({ p, subs, ce, isA, people, upProj, onOpen, allProjects, comments,
         </div>
         <span style={{ fontSize: 12, color: C.ink4, lineHeight: 1.45 }}>{T('Удалить навсегда можно только пустой проект (без отчётов, подпроектов и связи с Workshop) — например, созданный для теста. Всё остальное убирается в архив.')}</span>
       </div>}
+      {isA && <RenameId p={p} onOpen={onOpen} reload={reload} />}
       {subs.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600 }}>{T('Подпроекты')}</span>{subs.map((s) => <button key={s.id} onClick={() => onOpen(s.id)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, background: '#F9FAFB', border: `1px solid ${C.line}`, borderRadius: 10, padding: '10px 12px', cursor: 'pointer', fontSize: 13, textAlign: 'left', fontFamily: 'inherit', color: C.ink }}><span>{s.id} · {s.name}</span><span style={{ color: C.ink4 }}>{s.owner}</span></button>)}</div>}
     </div>
   </div>
