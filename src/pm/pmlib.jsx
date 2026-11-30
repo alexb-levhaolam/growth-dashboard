@@ -36,8 +36,9 @@ export const ACTIVE_ST = ['progress', 'test', 'test_prep', 'risk', 'blocked']
 // у проекта с подпроектами и без своих этапов — отчитываются подпроекты; иначе нужен свой этап в эти даты
 // (или, если этапов нет совсем, статус «в работе / тест / риск»).
 export const needsReport = (p, steps, projects, ws) => {
-  if (!p || p.archived_at || p.status === 'done' || p.status === 'wait') return false
+  if (!p || p.archived_at || p.status === 'done') return false
   const own = steps.filter((s) => s.project_id === p.id)
+  if (p.status === 'wait') return own.some((s) => overlapsWeek(s, ws) && (s.status === 'doing' || s.status === 'risk'))
   if (own.length) return own.some((s) => overlapsWeek(s, ws))
   if (projects.some((x) => x.parent_id === p.id && !x.archived_at)) return false
   return ACTIVE_ST.includes(p.status)
@@ -51,7 +52,8 @@ export const isMe = (owner, me) => { const o = norm(owner), m = norm(me).split('
 export const mineOf = (projects, steps, me) => projects.filter((p) => isMe(p.owner, me) || steps.some((s) => s.project_id === p.id && isMe(s.owner, me)))
 
 // ── ID: следующий свободный P-номер ──
-export const nextId = (allProjects) => { const nums = allProjects.map((p) => (/^P-(\d+)$/.exec(p.id) || [])[1]).filter(Boolean).map(Number); return 'P-' + String(Math.max(0, ...nums) + 1).padStart(3, '0') }
+// проекты, заведённые в дашборде, получают номер PM-001…, чтобы не пересечься с P-номерами из таблицы Workshop
+export const nextId = (allProjects) => { const nums = allProjects.map((p) => (/^PM-(\d+)$/.exec(p.id) || [])[1]).filter(Boolean).map(Number); return 'PM-' + String(Math.max(0, ...nums) + 1).padStart(3, '0') }
 
 // ── мелкие элементы интерфейса ──
 const PAL = ['#2F6FDB', '#C2410C', '#7C3AED', '#0E7490', '#BE185D', '#4D7C0F', '#B45309', '#475467']
@@ -99,7 +101,7 @@ export function PhotoAttach({ folder, images, onChange }) {
     if (error) { alert(T('Не удалось загрузить фото: ') + error.message); setBusy(false); return }
     const { data } = supabase.storage.from('report-images').getPublicUrl(path); onChange([...(images || []), { url: data.publicUrl, name: f.name, path }]); setBusy(false) }
   return <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-    {(images || []).map((im, i) => <span key={i} style={{ position: 'relative' }}><img src={im.url} alt={im.name || ''} style={{ width: 96, height: 72, objectFit: 'coverT(', borderRadius: 8, border: `1px solid ${C.line}` }} /><button type="button" aria-label={T("Убрать фото")} onClick={() => onChange(images.filter((_, j) => j !== i))} style={{ position: ')absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 11, cursor: 'pointer' }}>✕</button></span>)}
+    {(images || []).map((im, i) => <span key={i} style={{ position: 'relative' }}><img src={im.url} alt={im.name || ''} style={{ width: 96, height: 72, objectFit: 'cover', borderRadius: 8, border: `1px solid ${C.line}` }} /><button type="button" aria-label={T("Убрать фото")} onClick={() => onChange(images.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 11, cursor: 'pointer' }}>✕</button></span>)}
     <label style={{ ...btn(false), height: 36, fontWeight: 500, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}>{busy ? T('Загрузка…') : T('🖼 Прикрепить фото')}<input type="file" accept="image/*" onChange={up} style={{ display: 'none' }} /></label>
   </div>
 }

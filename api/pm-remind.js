@@ -32,11 +32,11 @@ async function buildPlan(sb) {
   const ws = iso(lastMonday()), we = iso(new Date(lastMonday().getTime() + 6 * DAY))
   const [{ data: team }, { data: projects }, { data: steps, error: se }, { data: comments }] = await Promise.all([
     sb.from('team_members').select('*'), sb.from('projects').select('id,name,owner,status,parent_id,archived_at'),
-    sb.from('project_steps').select('project_id,owner,start_date,end_date,hidden'), sb.from('project_comments').select('project_id,author,week_start,source').eq('week_start', ws)])
+    sb.from('project_steps').select('project_id,owner,start_date,end_date,hidden,status'), sb.from('project_comments').select('project_id,author,week_start,source').eq('week_start', ws)])
   const live = (projects || []).filter((p) => !p.archived_at && p.status !== 'done')
   const st = (steps || []).filter((s) => !s.hidden)
   // правило то же, что в дашборде: не спрашиваем по завершённым, ожидающим, архивным и по «родителям» без своих этапов
-  const activeFor = (p) => { if (p.status === 'wait') return false; const ps = st.filter((s) => s.project_id === p.id); if (ps.length) return ps.some((s) => s.start_date <= we && s.end_date >= ws); if ((projects || []).some((x) => x.parent_id === p.id && !x.archived_at)) return false; return ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) }
+  const activeFor = (p) => { const ps = st.filter((s) => s.project_id === p.id); if (p.status === 'wait') return ps.some((s) => s.start_date <= we && s.end_date >= ws && (s.status === 'doing' || s.status === 'risk')); if (ps.length) return ps.some((s) => s.start_date <= we && s.end_date >= ws); if ((projects || []).some((x) => x.parent_id === p.id && !x.archived_at)) return false; return ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) }
   const plan = []
   for (const m of team || []) {
     if (m.active === false) continue

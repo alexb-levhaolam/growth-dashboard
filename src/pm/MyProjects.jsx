@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { T, L } from './i18n'
 import { supabase } from '../lib/supabase'
-import { C, PST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, lastWeekStart, overlapsWeek, mineOf, nextId, Avatar, Pill, Dot, btn, input, chip, seg, label, Modal } from './pmlib'
+import { needsReport, C, PST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, lastWeekStart, overlapsWeek, mineOf, nextId, Avatar, Pill, Dot, btn, input, chip, seg, label, Modal } from './pmlib'
 
 // ═══ МОИ ПРОЕКТЫ ═══
 export default function MyProjects({ projects, allProjects, steps, comments, profile, ce, onOpen, onNew }) {
@@ -12,7 +12,7 @@ export default function MyProjects({ projects, allProjects, steps, comments, pro
   const stepsOf = (id) => steps.filter((s) => s.project_id === id)
   const activeIn = (p, ws) => { const st = stepsOf(p.id); return st.length ? st.some((s) => overlapsWeek(s, ws)) : ['progress', 'test', 'test_prep', 'risk', 'blocked'].includes(p.status) }
   const hasReport = (p, ws) => comments.some((c) => c.project_id === p.id && c.week_start === ws)
-  const needRep = (p) => activeIn(p, lw) && !hasReport(p, lw)
+  const needRep = (p) => needsReport(p, steps, projects, lw) && !hasReport(p, lw)
   const grp = { all: () => true, progress: (p) => ['progress', 'test', 'test_prep'].includes(p.status), risk: (p) => ['risk', 'blocked'].includes(p.status), wait: (p) => p.status === 'wait', done: (p) => p.status === 'done', need: needRep }
   const ql = q.trim().toLowerCase()
   const list = base.filter((p) => (!ql || (p.id + ' ' + p.name + ' ' + p.owner).toLowerCase().includes(ql)) && grp[stf](p))
@@ -21,7 +21,7 @@ export default function MyProjects({ projects, allProjects, steps, comments, pro
 
   return <div style={{ color: C.ink, display: 'flex', flexDirection: 'column', gap: 18 }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-      <div style={{ display: 'flex', flexDirection: 'columnT(', gap: 4 }}><span style={{ fontSize: 26, fontWeight: 700 }}>{T('Мои проекты')}</span><span style={{ fontSize: 14, color: C.ink3 }}>{scope === ')mine' ? T('Проекты, где ты владелец или отвечаешь за этап') : T('Все проекты отдела')} · {list.length}</span></div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 26, fontWeight: 700 }}>{T('Мои проекты')}</span><span style={{ fontSize: 14, color: C.ink3 }}>{scope === 'mine' ? T('Проекты, где ты владелец или отвечаешь за этап') : T('Все проекты отдела')} · {list.length}</span></div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', background: '#E9EBEE', borderRadius: 10, padding: 3 }}>{[['mine', T('Только мои')], ['all', T('Все проекты отдела')]].map(([v, l]) => <button key={v} onClick={() => setScope(v)} style={seg(scope === v)}>{l}</button>)}</div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Поиск: название, ID, владелец")} aria-label={T("Поиск")} style={{ ...input, width: 240, height: 38, fontSize: 13 }} />
@@ -86,7 +86,7 @@ export function NewProjectModal({ parentId, allProjects, people, profile, onClos
   const create = async () => {
     if (!n.name.trim()) { alert(T('Укажи название')); return }
     setBusy(true)
-    const { error } = await supabase.from('projects').insert({ id, name: n.name.trim(), description: n.description, owner: n.owner, category: n.category, parent_id: n.parent_id || null, expected_sales: n.expected_sales === '' ? null : +n.expected_sales, status: 'wait', priority: 'current', last_update: '' })
+    const { error } = await supabase.from('projects').insert({ id, name: n.name.trim(), description: n.description, owner: n.owner, category: n.category, parent_id: n.parent_id || null, expected_sales: n.expected_sales === '' ? null : +n.expected_sales, status: n.steps.some((s) => s.name.trim() && s.start && s.start <= iso(new Date())) ? 'progress' : 'wait', priority: 'current', last_update: '' })
     if (error) { setBusy(false); alert(T('Не удалось создать: ') + error.message); return }
     const rows = n.steps.filter((s) => s.name.trim() && s.start && s.end).map((s, i) => ({ project_id: id, name: s.name.trim(), start_date: s.start, end_date: s.end < s.start ? s.start : s.end, owner: n.owner, status: 'todo', sort_order: i }))
     if (rows.length) { const r = await supabase.from('project_steps').insert(rows); if (r.error) alert(T('Проект создан, но этапы не сохранились: ') + r.error.message) }
@@ -96,7 +96,7 @@ export function NewProjectModal({ parentId, allProjects, people, profile, onClos
     footer={<><button onClick={onClose} style={btn(false)}>{T('Отмена')}</button><button onClick={create} disabled={busy} style={btn(true)}>{busy ? T('Создаю…') : T('Создать ') + id}</button></>}>
     <label style={label}>{T('Название')}<input value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} placeholder={T("Например: Подарочная подписка")} style={{ ...input, height: 44, fontSize: 15 }} autoFocus /></label>
     <label style={label}>{T('Описание')}<textarea value={n.description} onChange={(e) => setN({ ...n, description: e.target.value })} rows={2} placeholder={T("Зачем проект и какой результат ждём")} style={{ ...input, height: 'auto', padding: '10px 12px', resize: 'vertical', fontWeight: 400 }} /></label>
-    <div style={{ display: 'flex', flexDirection: 'columnT(', gap: 8 }}><span style={{ fontSize: 13, fontWeight: 600 }}>{T('Направление')}</span><div style={{ display: ')flex', gap: 6, flexWrap: 'wrap' }}>{PROJ_CATS.filter((c) => c.v !== 'other').map((c) => <button key={c.v} type="button" onClick={() => setN({ ...n, category: c.v })} style={chip(n.category === c.v)}><Dot color={DIR_COLORS[c.v]} />{c.l}</button>)}</div></div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span style={{ fontSize: 13, fontWeight: 600 }}>{T('Направление')}</span><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{PROJ_CATS.filter((c) => c.v !== 'other').map((c) => <button key={c.v} type="button" onClick={() => setN({ ...n, category: c.v })} style={chip(n.category === c.v)}><Dot color={DIR_COLORS[c.v]} />{c.l}</button>)}</div></div>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
       <label style={label}>{T('Владелец')}<select value={n.owner} onChange={(e) => setN({ ...n, owner: e.target.value })} style={input}>{ownerOpts.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
       <label style={label}>{T('Входит в проект')}<select value={n.parent_id} onChange={(e) => setN({ ...n, parent_id: e.target.value })} style={input}><option value="">{T('— самостоятельный —')}</option>{tops.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.name}</option>)}</select></label>

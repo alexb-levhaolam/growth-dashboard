@@ -69,7 +69,7 @@ function Main({profile}){
     {id:'workshop',l:'Workshop 2027',ic:'map'},
     {id:'tactical-all',l:T('Тактические цели'),ic:'target'},
     {sep:T('Управление')},
-    {id:'projects-all',l:T('Все проекты (таблица)'),ic:'layout-kanban'},{id:'archive',l:T('Архив проектов'),ic:'archive'},
+    {id:'projects-all',l:T('Все проекты'),ic:'layout-kanban'},{id:'archive',l:T('Архив проектов'),ic:'archive'},
     ...(isA?[{id:'team',l:T('Команда'),ic:'users'},{id:'channels',l:T('Планы и бюджеты'),ic:'adjustments'},{id:'export',l:T('Выгрузка'),ic:'target'},{id:'integrations',l:T('Интеграции'),ic:'plug'},{id:'bot',l:T('Slack бот'),ic:'robot'},{id:'admin',l:T('Настройки доступа'),ic:'settings'}]:[]),
   ]
 
@@ -180,6 +180,6 @@ function Main({profile}){
     </div>
     {/* карточка проекта и создание проекта (новая система) */}
     {pmOpen&&allProjects.find(x=>x.id===pmOpen)&&<ProjectModal key={pmOpen} sales={projSales} initialTab={pmTab} project={allProjects.find(x=>x.id===pmOpen)} allProjects={allProjects} steps={steps} comments={comments} profile={profile} ce={ce} people={people} onClose={()=>{setPmOpen(null);setPmTab(null)}} onOpen={(id)=>{setPmTab(null);setPmOpen(id)}} onNewSub={(pid)=>setPmNew(pid)} reload={reload}/>}
-    {pmNew!==null&&<NewProjectModal parentId={pmNew} allProjects={allProjects} people={people} profile={profile} onClose={()=>setPmNew(null)} onCreated={(id)=>{setPmNew(null);setPmOpen(id)}} reload={reload}/>}
+    {pmNew!==null&&<NewProjectModal parentId={pmNew} allProjects={allProjects} people={people} profile={profile} onClose={()=>setPmNew(null)} onCreated={(id)=>{setPmNew(null);setPmTab('plan');setPmOpen(id)}} reload={reload}/>}
   </div>
 }

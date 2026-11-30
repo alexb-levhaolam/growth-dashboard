@@ -92,7 +92,7 @@ function Reports({ p, fam, famComments, profile, ce, reload, onOpen }) {
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <PhotoAttach folder={`projects/${p.id}/${wk}`} images={f.images} onChange={(images) => setF({ ...f, images })} />
-        <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>{ok && <span style={{ fontSize: 13, color: '#2C6B21T(', fontWeight: 600 }}>{T('✓ Сохранено')}</span>}<button onClick={save} disabled={busy} style={btn(true)}>{busy ? T('Сохраняю…') : mineFor(wk) ? T('Сохранить изменения') : T('Сохранить отчёт')}</button></span>
+        <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>{ok && <span style={{ fontSize: 13, color: '#2C6B21', fontWeight: 600 }}>{T('✓ Сохранено')}</span>}<button onClick={save} disabled={busy} style={btn(true)}>{busy ? T('Сохраняю…') : mineFor(wk) ? T('Сохранить изменения') : T('Сохранить отчёт')}</button></span>
       </div>
     </div>}
     {!wkKeys.length && <span style={{ fontSize: 14, color: C.ink4 }}>{T('Отчётов пока нет.')}</span>}
@@ -102,7 +102,7 @@ function Reports({ p, fam, famComments, profile, ce, reload, onOpen }) {
         return <div key={c.id} style={{ display: 'flex', gap: 12, paddingLeft: 4 }}>
           <Avatar name={c.author} size={32} />
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-            <span style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.author}</b>{c.health && <Pill cfg={HEALTH[c.health]} small />}{sub && <button onClick={() => onOpen(sub.id)} style={{ fontSize: 12, background: '#F1F3F5', color: C.ink2, border: 'none', borderRadius: 6, padding: '2px 8px', cursor: 'pointer', fontFamily: 'inherit' }}>{sub.id} · {sub.name}</button>}{c.source === 'sheet' && <span style={{ fontSize: 11, color: C.ink4 }}>{T('из Workshop')}</span>}</span>
+            <span style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.author}</b>{c.health && <Pill cfg={HEALTH[c.health]} small />}{sub && <button onClick={() => onOpen(sub.id)} style={{ fontSize: 12, background: '#F1F3F5', color: C.ink2, border: 'none', borderRadius: 6, padding: '2px 8px', cursor: 'pointer', fontFamily: 'inherit' }}>{sub.id} · {sub.name}</button>}{c.source === 'sheet' && <span style={{ fontSize: 11, color: C.ink4 }}>{T('из Workshop')}</span>}{c.orig_project_id && <span style={{ fontSize: 11, color: C.ink4 }}>{T('из старого проекта')} {c.orig_project_id}</span>}</span>
             <span style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{c.full_text}</span>
             <Chips c={c} />
             {(c.images || []).length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{c.images.map((im, i) => <a key={i} href={im.url} target="_blank" rel="noreferrer"><img src={im.url} alt={im.name || ''} style={{ width: 180, height: 120, objectFit: 'cover', borderRadius: 10, border: `1px solid ${C.line}` }} /></a>)}</div>}
@@ -132,7 +132,7 @@ function Plan({ p, mySteps, subs, steps, comments, ce, onEdit, onOpen, onNewSub,
         {todayPos && <span style={{ position: 'absolute', top: -2, bottom: -2, left: todayPos, width: 2, background: '#E5484D', opacity: 0.5 }} />}
         <span title={s.description || s.name} style={{ position: 'absolute', top: 3, bottom: 3, ...pos(s), background: c[1], border: `1px solid ${c[3]}`, borderRadius: 5 }} />
       </div>
-      <span style={{ display: 'flex', gap: 2, justifyContent: 'flex-endT(' }}>{editable && <><button onClick={() => onEdit(s)} aria-label={T("Редактировать этап")} style={{ width: 28, height: 28, border: ')none', background: 'none', cursor: 'pointerT(', color: C.ink3 }}>✎</button><button onClick={() => del(s)} aria-label={T("Удалить этап")} style={{ width: 28, height: 28, border: ')none', background: 'none', cursor: 'pointer', color: '#B42318' }}>🗑</button></>}</span>
+      <span style={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>{editable && <><button onClick={() => onEdit(s)} aria-label={T("Редактировать этап")} style={{ width: 28, height: 28, border: 'none', background: 'none', cursor: 'pointer', color: C.ink3 }}>✎</button><button onClick={() => del(s)} aria-label={T("Удалить этап")} style={{ width: 28, height: 28, border: 'none', background: 'none', cursor: 'pointer', color: '#B42318' }}>🗑</button></>}</span>
     </div> }
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -173,7 +173,7 @@ function Info({ p, subs, ce, isA, people, upProj, onOpen, allProjects, comments,
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <label style={label}>{T('Название')}<input value={d.name} disabled={!ce} onChange={(e) => setD({ ...d, name: e.target.value })} style={input} /></label>
       <label style={label}>{T('Описание')}<textarea value={d.description} disabled={!ce} onChange={(e) => setD({ ...d, description: e.target.value })} rows={6} placeholder={T("Зачем проект и какой результат ждём")} style={{ ...input, height: 'auto', padding: 12, lineHeight: 1.6, resize: 'vertical', fontWeight: 400 }} /></label>
-      {ce && <div style={{ display: 'flexT(', gap: 8 }}><button onClick={save} disabled={!dirty} style={{ ...btn(true), opacity: dirty ? 1 : 0.5 }}>{T('Сохранить')}</button>{dirty && <button onClick={() => setD({ name: p.name, description: p.description || ')', owner: p.owner, category: p.category || 'other', expected_sales: p.expected_sales ?? '', baseline: p.baseline ?? '' })} style={btn(false)}>{T('Отменить')}</button>}</div>}
+      {ce && <div style={{ display: 'flex', gap: 8 }}><button onClick={save} disabled={!dirty} style={{ ...btn(true), opacity: dirty ? 1 : 0.5 }}>{T('Сохранить')}</button>{dirty && <button onClick={() => setD({ name: p.name, description: p.description || '', owner: p.owner, category: p.category || 'other', expected_sales: p.expected_sales ?? '', baseline: p.baseline ?? '' })} style={btn(false)}>{T('Отменить')}</button>}</div>}
     </div>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <label style={label}>{T('Владелец')}<select value={d.owner} disabled={!ce} onChange={(e) => setD({ ...d, owner: e.target.value })} style={input}>{ownerOpts.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
@@ -190,7 +190,7 @@ function Info({ p, subs, ce, isA, people, upProj, onOpen, allProjects, comments,
         </div>
         <span style={{ fontSize: 12, color: C.ink4, lineHeight: 1.45 }}>{T('Удалить навсегда можно только пустой проект (без отчётов, подпроектов и связи с Workshop) — например, созданный для теста. Всё остальное убирается в архив.')}</span>
       </div>}
-      {subs.length > 0 && <div style={{ display: 'flex', flexDirection: 'columnT(', gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600 }}>{T('Подпроекты')}</span>{subs.map((s) => <button key={s.id} onClick={() => onOpen(s.id)} style={{ display: ')flex', justifyContent: 'space-between', gap: 10, background: '#F9FAFB', border: `1px solid ${C.line}`, borderRadius: 10, padding: '10px 12px', cursor: 'pointer', fontSize: 13, textAlign: 'left', fontFamily: 'inherit', color: C.ink }}><span>{s.id} · {s.name}</span><span style={{ color: C.ink4 }}>{s.owner}</span></button>)}</div>}
+      {subs.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600 }}>{T('Подпроекты')}</span>{subs.map((s) => <button key={s.id} onClick={() => onOpen(s.id)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, background: '#F9FAFB', border: `1px solid ${C.line}`, borderRadius: 10, padding: '10px 12px', cursor: 'pointer', fontSize: 13, textAlign: 'left', fontFamily: 'inherit', color: C.ink }}><span>{s.id} · {s.name}</span><span style={{ color: C.ink4 }}>{s.owner}</span></button>)}</div>}
     </div>
   </div>
 }
@@ -202,12 +202,13 @@ export function StepEditor({ init, people, onClose, reload }) {
   const save = async () => { if (!s.name.trim()) { alert(T('Назови этап')); return } if (days < 1) { alert(T('Окончание раньше начала')); return } setBusy(true)
     const row = { name: s.name.trim(), description: s.description || '', start_date: s.start_date, end_date: s.end_date, owner: s.owner || '', status: s.status, updated_at: new Date().toISOString() }
     const { error } = s.id ? await supabase.from('project_steps').update(s.source === 'sheet' ? { ...row, manual: true } : row).eq('id', s.id) : await supabase.from('project_steps').insert({ ...row, project_id: s.project_id })
+    if (!error && (s.status === 'doing' || s.status === 'risk')) { const { data: pr } = await supabase.from('projects').select('id,status').eq('id', s.project_id).maybeSingle(); if (pr && pr.status === 'wait') await supabase.from('projects').update({ status: 'progress' }).eq('id', pr.id) }
     setBusy(false); if (error) alert(T('Ошибка: ') + error.message); else { onClose(); reload() } }
   const del = async () => { if (!confirm(L(`Удалить этап «${s.name}»?`, `Delete step “${s.name}”?`))) return; const { error } = s.source === 'sheet' ? await supabase.from('project_steps').update({ hidden: true, manual: true }).eq('id', s.id) : await supabase.from('project_steps').delete().eq('id', s.id); if (error) alert(T('Ошибка: ') + error.message); else { onClose(); reload() } }
   const ownerOpts = Array.from(new Set([...people, s.owner].filter(Boolean)))
-  return <Modal title={s.id ? T('Этап') : T('Новый этап')} width={540} onClose={onClose} footer={<>{s.id && <button onClick={del} style={{ ...btn(false), color: '#B42318', borderColor: '#FBD3CC', marginRight: 'autoT(' }}>{T('Удалить этап')}</button>}<button onClick={onClose} style={btn(false)}>{T('Отмена')}</button><button onClick={save} disabled={busy} style={btn(true)}>{busy ? T('Сохраняю…') : T('Сохранить')}</button></>}>
+  return <Modal title={s.id ? T('Этап') : T('Новый этап')} width={540} onClose={onClose} footer={<>{s.id && <button onClick={del} style={{ ...btn(false), color: '#B42318', borderColor: '#FBD3CC', marginRight: 'auto' }}>{T('Удалить этап')}</button>}<button onClick={onClose} style={btn(false)}>{T('Отмена')}</button><button onClick={save} disabled={busy} style={btn(true)}>{busy ? T('Сохраняю…') : T('Сохранить')}</button></>}>
     <label style={label}>{T('Название')}<input value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} placeholder={T("Например: Запуск теста")} style={input} autoFocus /></label>
-    <label style={label}>{T('Описание')}<textarea value={s.description || 'T('} onChange={(e) => setS({ ...s, description: e.target.value })} rows={3} placeholder={T("Что входит в этап, критерий готовности")} style={{ ...input, height: ')auto', padding: '10px 12px', resize: 'vertical', fontWeight: 400 }} /></label>
+    <label style={label}>{T('Описание')}<textarea value={s.description || ''} onChange={(e) => setS({ ...s, description: e.target.value })} rows={3} placeholder={T("Что входит в этап, критерий готовности")} style={{ ...input, height: 'auto', padding: '10px 12px', resize: 'vertical', fontWeight: 400 }} /></label>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
       <label style={label}>{T('Начало')}<input type="date" value={s.start_date} onChange={(e) => setS({ ...s, start_date: e.target.value })} style={input} /></label>
       <label style={label}>{T('Окончание')}<input type="date" value={s.end_date} onChange={(e) => setS({ ...s, end_date: e.target.value })} style={input} /></label>

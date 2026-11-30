@@ -23,7 +23,7 @@ export default function Gantt({ rows, weeks = 26, start, colW = 44, labelW = 280
   const [over, setOver] = useState({}) // локальные даты во время/после перетаскивания
   const drag = useRef(null)
   const [tipEl, showTip, hideTip] = useTip()
-  const todayIdx = Math.floor((new Date() - t0) / DAY / 7)
+  const todayIdx = Math.round((monday(new Date()) - t0) / DAY / 7)
   const px = colW / 7
   const X = (d) => ((parse(d) - t0) / DAY) * px
   const months = []; for (let i = 0; i < weeks; i++) { const d = addDays(t0, i * 7); const pv = i ? addDays(t0, i * 7 - 7) : null; if (!pv || pv.getMonth() !== d.getMonth()) months.push({ i, l: MS[d.getMonth()] + (d.getMonth() === 0 || i === 0 ? ' ' + d.getFullYear() : '') }) }
