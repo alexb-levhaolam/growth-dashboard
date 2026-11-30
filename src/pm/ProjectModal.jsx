@@ -98,17 +98,37 @@ function Reports({ p, fam, famComments, profile, ce, reload, onOpen }) {
     {!wkKeys.length && <span style={{ fontSize: 14, color: C.ink4 }}>{T('Отчётов пока нет.')}</span>}
     {wkKeys.map((ws) => <div key={ws} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>{weekLabel(ws)}</span><span style={{ flex: 1, height: 1, background: C.line }} /><span style={{ fontSize: 12, color: C.ink3 }}>{byWeek[ws].length} {T('отч.')}</span></div>
-      {byWeek[ws].map((c) => { const sub = c.project_id !== p.id ? fam.find((x) => x.id === c.project_id) : null
-        return <div key={c.id} style={{ display: 'flex', gap: 12, paddingLeft: 4 }}>
-          <Avatar name={c.author} size={32} />
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-            <span style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.author}</b>{c.health && <Pill cfg={HEALTH[c.health]} small />}{sub && <button onClick={() => onOpen(sub.id)} style={{ fontSize: 12, background: '#F1F3F5', color: C.ink2, border: 'none', borderRadius: 6, padding: '2px 8px', cursor: 'pointer', fontFamily: 'inherit' }}>{sub.id} · {sub.name}</button>}{c.source === 'sheet' && <span style={{ fontSize: 11, color: C.ink4 }}>{T('из Workshop')}</span>}{c.orig_project_id && <span style={{ fontSize: 11, color: C.ink4 }}>{T('из старого проекта')} {c.orig_project_id}</span>}</span>
-            <span style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{c.full_text}</span>
-            <Chips c={c} />
-            {(c.images || []).length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{c.images.map((im, i) => <a key={i} href={im.url} target="_blank" rel="noreferrer"><img src={im.url} alt={im.name || ''} style={{ width: 180, height: 120, objectFit: 'cover', borderRadius: 10, border: `1px solid ${C.line}` }} /></a>)}</div>}
-          </div>
-        </div> })}
+      {byWeek[ws].map((c) => <FeedItem key={c.id} c={c} p={p} fam={fam} profile={profile} ce={ce} onOpen={onOpen} reload={reload} />)}
     </div>)}
+  </div>
+}
+
+// один отчёт в ленте: автор правит свой, администратор — любой
+function FeedItem({ c, p, fam, profile, ce, onOpen, reload }) {
+  const isA = profile.role === 'admin'
+  const can = isA || (ce && c.author === profile.name && c.source !== 'sheet')
+  const [ed, setEd] = useState(null); const [busy, setBusy] = useState(false)
+  const sub = c.project_id !== p.id ? fam.find((x) => x.id === c.project_id) : null
+  const save = async () => { const text = ed.text.trim(); if (!text) return; setBusy(true)
+    const { error } = await supabase.from('project_comments').update({ full_text: text, summary: text.length > 120 ? text.slice(0, 117) + '…' : text, health: ed.health || null, manual: true, updated_at: new Date().toISOString() }).eq('id', c.id)
+    setBusy(false); if (error) alert(T('Ошибка: ') + error.message); else { setEd(null); reload() } }
+  const del = async () => { if (!confirm(T('Удалить этот отчёт? Его нельзя будет вернуть.'))) return
+    const { error } = c.source === 'sheet' ? await supabase.from('project_comments').update({ hidden: true }).eq('id', c.id) : await supabase.from('project_comments').delete().eq('id', c.id)
+    if (error) alert(T('Ошибка: ') + error.message); else reload() }
+  const ib = { width: 28, height: 28, border: 'none', background: 'none', cursor: 'pointer', color: C.ink3, fontSize: 14, borderRadius: 6 }
+  return <div style={{ display: 'flex', gap: 12, paddingLeft: 4 }}>
+    <Avatar name={c.author} size={32} />
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      <span style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.author}</b>{c.health && <Pill cfg={HEALTH[c.health]} small />}{sub && <button onClick={() => onOpen(sub.id)} style={{ fontSize: 12, background: '#F1F3F5', color: C.ink2, border: 'none', borderRadius: 6, padding: '2px 8px', cursor: 'pointer', fontFamily: 'inherit' }}>{sub.id} · {sub.name}</button>}{c.source === 'sheet' && <span style={{ fontSize: 11, color: C.ink4 }}>{T('из Workshop')}</span>}{c.orig_project_id && <span style={{ fontSize: 11, color: C.ink4 }}>{T('из старого проекта')} {c.orig_project_id}</span>}
+        {can && !ed && <span style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}><button onClick={() => setEd({ text: c.full_text || '', health: c.health || '' })} title={T('Изменить отчёт')} aria-label={T('Изменить отчёт')} style={ib}>✎</button><button onClick={del} title={T('Удалить отчёт')} aria-label={T('Удалить отчёт')} style={{ ...ib, color: '#B42318' }}>🗑</button></span>}</span>
+      {ed ? <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <textarea value={ed.text} onChange={(e) => setEd({ ...ed, text: e.target.value })} rows={4} style={{ ...input, height: 'auto', padding: 12, lineHeight: 1.5, resize: 'vertical' }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><HealthPick value={ed.health} onChange={(h) => setEd({ ...ed, health: h })} /><span style={{ display: 'flex', gap: 8 }}><button onClick={() => setEd(null)} style={btn(false)}>{T('Отмена')}</button><button onClick={save} disabled={busy} style={btn(true)}>{busy ? T('Сохраняю…') : T('Сохранить')}</button></span></div>
+        {c.author !== profile.name && <span style={{ fontSize: 12, color: C.ink4 }}>{T('Ты правишь чужой отчёт: автор останется прежним.')}</span>}
+      </div> : <span style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{c.full_text}</span>}
+      <Chips c={c} />
+      {(c.images || []).length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{c.images.map((im, i) => <a key={i} href={im.url} target="_blank" rel="noreferrer"><img src={im.url} alt={im.name || ''} style={{ width: 180, height: 120, objectFit: 'cover', borderRadius: 10, border: `1px solid ${C.line}` }} /></a>)}</div>}
+    </div>
   </div>
 }
 
