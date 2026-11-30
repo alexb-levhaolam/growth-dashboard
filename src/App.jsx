@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from './lib/supabase'
-import { weekEnd, S, STATUS_CFG, Chip, Ed } from './lib/ui'
+import { weekEnd, S, STATUS_CFG, Chip, Ed, cpoAdsOf, cpoTotalOf } from './lib/ui'
 import Login from './pages/Login'
 import Overview from './pages/Overview'
 import Tactical from './pages/Tactical'
@@ -18,17 +18,27 @@ import YoYReport from './pages/YoYReport'
 import Workshop from './pages/Workshop'
 import Home from './pages/Home'
 import ProjectArchive from './pages/ProjectArchive'
+import MyReport from './pm/MyReport'
+import MyProjects, { NewProjectModal } from './pm/MyProjects'
+import ProjectModal from './pm/ProjectModal'
+import { MyPlan, TeamPlan } from './pm/Plans'
+import { getLang, setLang, T } from './pm/i18n'
+import WeekPicker from './pm/WeekPicker'
 
 export default function App(){const[session,setSession]=useState(null);const[profile,setProfile]=useState(null);const[loading,setLoading]=useState(true);useEffect(()=>{supabase.auth.getSession().then(({data:{session}})=>{setSession(session);setLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((_,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);useEffect(()=>{if(!session?.user)return setProfile(null);supabase.from('profiles').select('*').eq('id',session.user.id).single().then(({data})=>setProfile(data))},[session]);if(loading)return<div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:S.bg,color:S.i3}}>Загрузка...</div>;if(!session)return<Login/>;if(!profile)return<div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:S.bg,color:S.i3}}>Загрузка...</div>;return<Main profile={profile}/>}
 
 function Main({profile}){
-  const[view,setView]=useState('overview');const[reports,setReports]=useState([]);const[projects,setProjects]=useState([]);const[allProjects,setAllProjects]=useState([]);const[comments,setComments]=useState([]);const[aIdx,setAIdx]=useState(0);const[allProfiles,setAllProfiles]=useState([]);const[tTasks,setTTasks]=useState([]);const[tProgress,setTProgress]=useState([]);const[mPlans,setMPlans]=useState([])
+  const[view,setView]=useState('overview');const[reports,setReports]=useState([]);const[projects,setProjects]=useState([]);const[allProjects,setAllProjects]=useState([]);const[comments,setComments]=useState([]);const[aIdx,setAIdx]=useState(0);const[allProfiles,setAllProfiles]=useState([]);const[tTasks,setTTasks]=useState([]);const[tProgress,setTProgress]=useState([]);const[mPlans,setMPlans]=useState([]);const[steps,setSteps]=useState([]);const[team,setTeam]=useState([]);const[pmOpen,setPmOpen]=useState(null);const[pmNew,setPmNew]=useState(null);const[pmTab,setPmTab]=useState(null);const[projSales,setProjSales]=useState([])
   const aIdxRef=useRef(-1)
   const load=useCallback(async()=>{
     const[r,p,c,tt,tp]=await Promise.all([supabase.from('weekly_reports').select('*').order('week_start'),supabase.from('projects').select('*').order('sort_order'),supabase.from('project_comments').select('*').order('created_at',{ascending:false}),supabase.from('tactical_tasks').select('*').order('sort_order'),supabase.from('tactical_progress').select('*').order('week_start')])
     try{const{data:mpd}=await supabase.from('monthly_plans').select('*').order('id');if(mpd)setMPlans(mpd)}catch(e){console.warn('monthly_plans:',e)}
+    // новая система: этапы проектов и команда (если миграция ещё не выполнена — просто пусто)
+    try{const{data:sd,error:se}=await supabase.from('project_steps').select('*').order('start_date');if(!se&&sd)setSteps(sd.filter(x=>!x.hidden))}catch(e){console.warn('project_steps:',e)}
+    try{const{data:tm}=await supabase.from('team_members').select('*').order('name');if(tm)setTeam(tm)}catch(e){console.warn('team_members:',e)}
+    try{const{data:ps,error:pe}=await supabase.from('project_sales').select('*');if(!pe&&ps)setProjSales(ps)}catch(e){console.warn('project_sales:',e)}
     if(r.data){setReports(r.data);const max=r.data.length-1;setAIdx(prev=>{const isFirst=aIdxRef.current===-1;const safe=isFirst?max:(prev<=max?prev:max);aIdxRef.current=safe;return safe})}
-    if(p.data){setAllProjects(p.data);setProjects(p.data.filter(x=>!x.archived_at))};const mg={};(p.data||[]).forEach(x=>{if(x.merged_into)mg[x.id]=x.merged_into});const res=(id)=>{let k=id,n=0;while(mg[k]&&n<10){k=mg[k];n++}return k};if(c.data){const vis=c.data.filter(x=>!x.hidden).map(x=>mg[x.project_id]?{...x,orig_project_id:x.project_id,project_id:res(x.project_id)}:x);const sk=new Set(vis.filter(x=>x.source==='sheet').map(x=>x.project_id+'|'+x.week_start));setComments(vis.filter(x=>x.source==='sheet'||!sk.has(x.project_id+'|'+x.week_start)))};if(tt.data)setTTasks(tt.data);if(tp.data)setTProgress(tp.data)
+    if(p.data){setAllProjects(p.data);setProjects(p.data.filter(x=>!x.archived_at))};const mg={};(p.data||[]).forEach(x=>{if(x.merged_into)mg[x.id]=x.merged_into});const res=(id)=>{let k=id,n=0;while(mg[k]&&n<10){k=mg[k];n++}return k};if(c.data){const vis=c.data.filter(x=>!x.hidden).map(x=>mg[x.project_id]?{...x,orig_project_id:x.project_id,project_id:res(x.project_id)}:x);const sk=new Set(vis.filter(x=>x.source==='sheet').map(x=>x.project_id+'|'+x.week_start));setComments(vis.filter(x=>x.source==='sheet'||x.health||!sk.has(x.project_id+'|'+x.week_start)))};if(tt.data)setTTasks(tt.data);if(tp.data)setTProgress(tp.data)
     if(profile.role==='admin'){const{data}=await supabase.from('profiles').select('*');if(data)setAllProfiles(data)}
   },[profile]);useEffect(()=>{load()},[load])
   const reload=useCallback(async()=>{const y=window.scrollY;await load();requestAnimationFrame(()=>window.scrollTo(0,y))},[load])
@@ -43,32 +53,35 @@ function Main({profile}){
   const deleteWeek=async()=>{if(!rep)return;if(!confirm(`Удалить отчёт "${rep.week_label}"? Это действие необратимо.`))return;await supabase.from('weekly_reports').delete().eq('id',rep.id);const{data:fresh}=await supabase.from('weekly_reports').select('*').order('week_start');if(fresh){setReports(fresh);setWeek(Math.max(0,fresh.length-1))}}
 
   const[page,setPage]=useState('home');const[menuOpen,setMenuOpen]=useState(false)
-  const weeklyTabs=[{id:'overview',l:'Обзор'},{id:'projects',l:'Проекты'},{id:'tactical',l:'Тактические'},{id:'plan',l:'План'},{id:'dynamics',l:'История'},{id:'trends',l:'Тренды'}]
+  const weeklyTabs=[{id:'overview',l:'Обзор'},{id:'projects',l:'Проекты'},{id:'tactical',l:'Тактические'},{id:'plan',l:'План'},{id:'trends',l:'Тренды'}]
   const printOverview=()=>{const el=document.getElementById('overview-print');if(!el)return;const w=window.open('','','width=900,height=700');w.document.write('<html><head><title>Growth Report '+rep?.week_label+'</title><style>body{font-family:-apple-system,sans-serif;padding:20px;color:#2C2C2A}table{border-collapse:collapse;width:100%}td,th{padding:6px 10px;border:1px solid #E3E1D8;font-size:13px}</style></head><body>');w.document.write(el.innerHTML);w.document.write('</body></html>');w.document.close();w.print()}
 
+  const people=Array.from(new Set([...team.filter(m=>m.active!==false).map(m=>m.name),...allProfiles.map(p=>p.name)].filter(Boolean))).sort()
   const NAV=[
-    {sep:'Отчёты'},
-    {id:'home',l:'Главная',ic:'home'},
-    {id:'weekly',l:'Еженедельный',ic:'calendar'},
-    ...(ce?[{id:'monthly',l:'Ежемесячный',ic:'chart-bar'}]:[]),
-    {id:'yoy',l:'Годовой / YoY',ic:'trending-up'},{id:'workshop',l:'Workshop 2027',ic:'map'},{id:'seo',l:'SEO отчёт',ic:'target'},
-    {sep:'Управление'},
-    {id:'projects-all',l:'Проекты',ic:'layout-kanban'},{id:'archive',l:'Архив проектов',ic:'archive'},
-    {id:'tactical-all',l:'Тактические цели',ic:'target'},
-    ...(isA?[{id:'team',l:'Команда',ic:'users'},{id:'export',l:'Выгрузка',ic:'target'}]:[]),
-    {sep:'Настройки'},
-    ...(isA?[{id:'channels',l:'Каналы и планы',ic:'adjustments'},{id:'integrations',l:'Интеграции',ic:'plug'},{id:'bot',l:'Slack бот',ic:'robot'},{id:'admin',l:'Администрирование',ic:'settings'}]:[]),
+    {id:'home',l:T('Главная'),ic:'home'},
+    ...(ce?[{sep:T('Моя работа')},{id:'pm-report',l:T('Мой отчёт'),ic:'pen'},{id:'pm-plan',l:T('Мой план работ'),ic:'bars'},{id:'pm-projects',l:T('Мои проекты'),ic:'cards'}]:[]),
+    {sep:T('Отдел')},
+    {id:'pm-team',l:T('План работ'),ic:'cells'},
+    {id:'weekly',l:T('Отчёт за неделю'),ic:'calendar'},
+    ...(ce?[{id:'monthly',l:T('Отчёт за месяц'),ic:'chart-bar'}]:[]),
+    {id:'yoy',l:T('Год к году'),ic:'trending-up'},
+    {id:'seo',l:'SEO',ic:'target'},
+    {id:'workshop',l:'Workshop 2027',ic:'map'},
+    {id:'tactical-all',l:T('Тактические цели'),ic:'target'},
+    {sep:T('Управление')},
+    {id:'projects-all',l:T('Все проекты (таблица)'),ic:'layout-kanban'},{id:'archive',l:T('Архив проектов'),ic:'archive'},
+    ...(isA?[{id:'team',l:T('Команда'),ic:'users'},{id:'channels',l:T('Планы и бюджеты'),ic:'adjustments'},{id:'export',l:T('Выгрузка'),ic:'target'},{id:'integrations',l:T('Интеграции'),ic:'plug'},{id:'bot',l:T('Slack бот'),ic:'robot'},{id:'admin',l:T('Настройки доступа'),ic:'settings'}]:[]),
   ]
 
   const navTo=(p)=>{setPage(p);setMenuOpen(false)};return<div className='lh-app' style={{display:'grid',gridTemplateColumns:'220px 1fr',minHeight:'100vh',background:S.bg}}>
     {/* ═══ SIDEBAR ═══ */}
     <div className={'lh-sidebar'+(menuOpen?' open':'')} style={{background:S.sf,borderRight:`1px solid ${S.ln}`,padding:'20px 10px',display:'flex',flexDirection:'column',gap:1,position:'sticky',top:0,height:'100vh',overflowY:'auto'}}>
-      <div style={{padding:'8px 14px 24px',display:'flex',flexDirection:'column',gap:2,lineHeight:1.1}}><span style={{font:'500 12px/1.2 Poppins,sans-serif',color:S.i3,letterSpacing:'.04em'}}>Lev Haolam</span><span style={{font:'700 20px/1.1 Poppins,sans-serif',color:S.gd}}>Growth</span></div>
-      {NAV.map((n,i)=>n.sep?<div key={i} style={{font:'600 12px/1 Poppins,sans-serif',color:'#9AA0A6',letterSpacing:'.08em',textTransform:'uppercase',padding:'18px 14px 6px'}}>{n.sep}</div>:<button key={n.id} onClick={()=>navTo(n.id)} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 14px',borderRadius:8,font:'500 14px/1.3 Poppins,sans-serif',color:page===n.id?S.gm:S.i2,cursor:'pointer',border:'none',background:page===n.id?S.gp:'transparent',width:'100%',textAlign:'left',fontWeight:page===n.id?600:500}}><span style={{fontSize:18,width:20,textAlign:'center'}}>{n.ic==='home'?'⌂':n.ic==='map'?'▦':n.ic==='archive'?'⊟':n.ic==='calendar'?'☰':n.ic==='chart-bar'?'▣':n.ic==='trending-up'?'↗':n.ic==='layout-kanban'?'▤':n.ic==='target'?'◎':n.ic==='users'?'⊛':n.ic==='adjustments'?'⚙':n.ic==='plug'?'⚡':n.ic==='robot'?'⊞':n.ic==='settings'?'⋮':'·'}</span>{n.l}</button>)}
+      <div style={{padding:'8px 14px 24px',display:'flex',flexDirection:'column',gap:2,lineHeight:1.1}}><span style={{font:'500 12px/1.2 Inter,sans-serif',color:S.i3,letterSpacing:'.04em'}}>Lev Haolam</span><span style={{font:'700 20px/1.1 Inter,sans-serif',color:S.gd}}>Growth</span></div>
+      {NAV.map((n,i)=>n.sep?<div key={i} style={{font:'600 12px/1 Inter,sans-serif',color:'#9AA0A6',letterSpacing:'.08em',textTransform:'uppercase',padding:'18px 14px 6px'}}>{n.sep}</div>:<button key={n.id} onClick={()=>navTo(n.id)} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 14px',borderRadius:8,font:'500 14px/1.3 Inter,sans-serif',color:page===n.id?S.gm:S.i2,cursor:'pointer',border:'none',background:page===n.id?S.gp:'transparent',width:'100%',textAlign:'left',fontWeight:page===n.id?600:500}}><span style={{fontSize:18,width:20,textAlign:'center'}}>{n.ic==='pen'?'✎':n.ic==='cards'?'▦':n.ic==='bars'?'▤':n.ic==='cells'?'▥':n.ic==='home'?'⌂':n.ic==='map'?'▦':n.ic==='archive'?'⊟':n.ic==='calendar'?'☰':n.ic==='chart-bar'?'▣':n.ic==='trending-up'?'↗':n.ic==='layout-kanban'?'▤':n.ic==='target'?'◎':n.ic==='users'?'⊛':n.ic==='adjustments'?'⚙':n.ic==='plug'?'⚡':n.ic==='robot'?'⊞':n.ic==='settings'?'⋮':'·'}</span>{n.l}</button>)}
       <div style={{marginTop:'auto',padding:'14px 10px',borderTop:`1px solid ${S.ln}`}}>
         <div style={{display:'flex',alignItems:'center',gap:10}}>
-          <div style={{width:34,height:34,borderRadius:'50%',background:S.gm,display:'flex',alignItems:'center',justifyContent:'center',font:'600 13px/1 Poppins',color:'#fff'}}>{(profile.name||'?')[0]?.toUpperCase()}</div>
-          <div><div style={{font:'600 13px/1 Poppins,sans-serif'}}>{profile.name||profile.email}</div><div style={{font:'500 11px/1 Poppins,sans-serif',color:'#9AA0A6'}}>{profile.role}</div></div>
+          <div style={{width:34,height:34,borderRadius:'50%',background:S.gm,display:'flex',alignItems:'center',justifyContent:'center',font:'600 13px/1 Inter',color:'#fff'}}>{(profile.name||'?')[0]?.toUpperCase()}</div>
+          <div><div style={{font:'600 13px/1 Inter,sans-serif'}}>{profile.name||profile.email}</div><div style={{font:'500 11px/1 Inter,sans-serif',color:'#9AA0A6'}}>{profile.role}</div></div>
         </div>
         <button onClick={()=>supabase.auth.signOut()} style={{marginTop:10,width:'100%',padding:'8px',borderRadius:8,border:`1px solid ${S.ln}`,background:'transparent',cursor:'pointer',fontSize:13,color:S.i3,fontWeight:500}}>Выйти</button>
       </div>
@@ -79,32 +92,38 @@ function Main({profile}){
     <button className='lh-burger' onClick={()=>setMenuOpen(!menuOpen)} style={{display:'none',position:'fixed',top:12,left:12,zIndex:1001,width:40,height:40,borderRadius:8,border:'none',background:S.gd,color:'#fff',fontSize:20,cursor:'pointer',boxShadow:'0 2px 8px rgba(0,0,0,.15)'}}>☰</button>
 
     {/* HOME */}
-    {page==='home'&&<Home profile={profile} rep={rep} projects={projects} comments={comments} mPlans={mPlans} navTo={navTo} isA={ce}/>}
+    {page==='home'&&<Home profile={profile} rep={rep} projects={projects} comments={comments} mPlans={mPlans} navTo={navTo} isA={ce} ce={ce} steps={steps} onOpen={(id)=>{setPmTab(null);setPmOpen(id)}}/>}
+
+    {/* НОВАЯ СИСТЕМА · beta */}
+    {page==='pm-report'&&ce&&<MyReport projects={projects} steps={steps} comments={comments} profile={profile} ce={ce} onOpen={setPmOpen} reload={reload}/>}
+    {page==='pm-plan'&&ce&&<MyPlan projects={projects} steps={steps} comments={comments} profile={profile} ce={ce} people={people} onOpen={(id)=>{setPmTab('plan');setPmOpen(id)}} reload={reload}/>}
+    {page==='pm-team'&&<TeamPlan projects={projects} steps={steps} comments={comments} people={people} onOpen={(id)=>{setPmTab(null);setPmOpen(id)}} openTab={(id,tab)=>{setPmTab(tab);setPmOpen(id)}}/>}
+    {page==='pm-projects'&&ce&&<MyProjects projects={projects} allProjects={allProjects} steps={steps} comments={comments} profile={profile} ce={ce} onOpen={setPmOpen} onNew={(pid)=>setPmNew(pid||'')}/>}
 
     {/* WEEKLY */}
     {page==='weekly'&&!rep&&<div style={{padding:40,textAlign:'center',color:S.i3}}>Нет отчётов. Создайте первый отчёт.</div>}
     {page==='weekly'&&rep&&<>
-      <div className='lh-plate' style={{background:'linear-gradient(180deg,#6E9B0E,#497B02)',borderRadius:14,padding:'32px 32px 28px',marginBottom:22}}>
+      <div className='lh-plate' style={{background:({green:'linear-gradient(180deg,#5C8A14,#3F6B08)',yellow:'linear-gradient(180deg,#C77A06,#A35F00)',red:'linear-gradient(180deg,#C8321D,#A3220F)'})[rep.status]||'linear-gradient(180deg,#5C8A14,#3F6B08)',borderRadius:14,padding:'32px 32px 28px',marginBottom:22,transition:'background .25s'}}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
           <div style={{fontSize:14,letterSpacing:'.1em',textTransform:'uppercase',color:'#FAFAFA',fontWeight:600}}>Growth · еженедельный отчёт</div>
-          <span style={{fontSize:14,color:'#fff'}}>{profile.name}</span>
         </div>
         {rep&&<><h1 className='lh-title' style={{margin:'4px 0 0',fontSize:32,color:'#fff',fontWeight:700}}>Неделя <Ed value={rep.week_label} canEdit={ce} onSave={v=>upRep({week_label:v})} style={{fontSize:32,color:'#fff',fontWeight:700}}/></h1>
           <div style={{marginTop:8,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-            {ce?<select value={rep.status} onChange={e=>upRep({status:e.target.value})} style={{fontSize:14,fontWeight:500,padding:'8px 16px',borderRadius:999,border:'none',background:STATUS_CFG[rep.status]?.bg,color:STATUS_CFG[rep.status]?.tx,cursor:'pointer'}}>{Object.entries(STATUS_CFG).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select>:<Chip bg={STATUS_CFG[rep.status]?.bg} tx={STATUS_CFG[rep.status]?.tx}>{STATUS_CFG[rep.status]?.label}</Chip>}
+            {ce?<select value={rep.status} onChange={e=>upRep({status:e.target.value})} style={{fontSize:14,fontWeight:600,padding:'8px 16px',borderRadius:999,border:'none',background:'#fff',color:({green:'#3F6B08',yellow:'#A35F00',red:'#A3220F'})[rep.status]||'#16181B',cursor:'pointer'}}>{Object.entries(STATUS_CFG).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select>:<Chip bg={STATUS_CFG[rep.status]?.bg} tx={STATUS_CFG[rep.status]?.tx}>{STATUS_CFG[rep.status]?.label}</Chip>}
             <Ed value={rep.status_note} canEdit={ce} onSave={v=>upRep({status_note:v})} ph="Описание статуса..." style={{fontSize:16,color:'rgba(255,255,255,.8)'}}/>
           </div>
         </>}
-        <div style={{marginTop:10,display:'flex',gap:4,flexWrap:'wrap',alignItems:'center'}}>
-          {reports.map((r,i)=><button key={r.id} onClick={()=>setWeek(i)} style={{padding:'8px 16px',borderRadius:8,border:'none',cursor:'pointer',fontSize:14,fontWeight:i===aIdx?600:500,background:i===aIdx?'#fff':'rgba(255,255,255,.14)',color:i===aIdx?'#121416':'#FAFAFA'}}>{r.week_label}</button>)}
-          {ce&&<button onClick={createWeek} style={{padding:'4px 12px',borderRadius:14,border:'1px dashed rgba(255,255,255,.5)',cursor:'pointer',fontSize:14,fontWeight:500,background:'rgba(255,255,255,.14)',color:'#FAFAFA'}}>+ новая неделя</button>}
-          {isA&&rep&&<button onClick={deleteWeek} style={{padding:'6px 14px',borderRadius:8,border:'none',cursor:'pointer',fontSize:14,fontWeight:500,background:'rgba(255,99,63,.25)',color:'#FF8A6F',display:'flex',alignItems:'center',gap:6}}>✕ Удалить отчёт</button>}
-        </div>
+        {(()=>{const m=rep.metrics||{};const ch=rep.channels||[];const wm=String(rep.week_start||'').slice(0,7);const mp=(mPlans||[]).find(p=>p.id===wm);const dim=wm?new Date(+wm.slice(0,4),+wm.slice(5,7),0).getDate():30
+          const pS=mp?.total_plan?Math.round(mp.total_plan/dim*7):m.planSales;const cA=m.cpoAdsOverride!=null?m.cpoAdsOverride:cpoAdsOf(ch);const cT=m.cpoTotalOverride!=null?m.cpoTotalOverride:cpoTotalOf(m);const bud=m.totalSpentBM;const pB=mp?.plan_budget?Math.round(mp.plan_budget/dim*7):null
+          const tiles=[['Продажи',m.totalSales,pS,false,v=>Math.round(v).toLocaleString('ru-RU')],['CPO рекламы',cA||null,mp?.plan_cpo_ads,true,v=>'$'+Math.round(v)],['CPO общий',cT||null,mp?.plan_cpo_total,true,v=>'$'+Math.round(v)],['Бюджет',bud||null,pB,true,v=>'$'+Math.round(v).toLocaleString('ru-RU')]]
+          return<div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:10,marginTop:16}} className="lh-grid3">{tiles.map(([l,v,p,lower,f])=>{const d=v!=null&&p?Math.round((v-p)/p*100):null;const w=v!=null&&p?Math.min(100,v/p/1.25*100):0
+            return<div key={l} style={{background:'rgba(255,255,255,.14)',borderRadius:12,padding:'12px 14px',display:'flex',flexDirection:'column',gap:4}}><span style={{fontSize:13,color:'rgba(255,255,255,.85)'}}>{l}</span><span style={{display:'flex',alignItems:'baseline',gap:8}}><span style={{fontSize:24,fontWeight:700,color:'#fff'}}>{v!=null?f(v):'—'}</span>{d!=null&&<span style={{fontSize:12,fontWeight:700,color:'#fff',background:'rgba(255,255,255,.2)',borderRadius:999,padding:'1px 7px'}}>{d>0?'+':''}{d}%</span>}</span>{p?<span style={{position:'relative',height:6,background:'rgba(255,255,255,.22)',borderRadius:999,marginTop:2}}><span style={{position:'absolute',left:0,top:0,bottom:0,width:w+'%',borderRadius:999,background:(lower?v<=p:v>=p)?'#fff':'#FFD2C7'}}/><span style={{position:'absolute',top:-3,bottom:-3,left:'80%',width:2,background:'#fff',borderRadius:1}}/></span>:null}<span style={{fontSize:12,color:'rgba(255,255,255,.75)'}}>{p?'план '+f(p):'план не задан'}</span></div>})}</div>})()}
+        <div style={{marginTop:14}}><WeekPicker reports={reports} aIdx={aIdx} setWeek={setWeek} onCreate={ce?createWeek:null} onDelete={isA&&rep?deleteWeek:null}/></div>
       </div>
       <div style={{display:'flex',gap:2,marginBottom:16,background:'#fff',borderRadius:12,padding:8,boxShadow:S.sh,overflowX:'auto'}} className="lh-tabs">
         {weeklyTabs.map(t=><button key={t.id} onClick={()=>setView(t.id)} style={{flex:'0 0 auto',padding:'8px 14px',border:'none',borderRadius:8,cursor:'pointer',fontSize:14,fontWeight:500,background:view===t.id?'#DDF0B5':'transparent',color:view===t.id?'#2F5200':'#585E65',whiteSpace:'nowrap'}}>{t.l}</button>)}
       </div>
-      {view==='overview'&&rep&&<Overview rep={rep} reports={reports} projects={projects} comments={comments} ce={ce} up={upRep} tTasks={tTasks} tProgress={tProgress} print={printOverview} refreshDaily={refreshFromDaily} recalcAll={recalcAll} mPlans={mPlans} reload={reload}/>}
+      {view==='overview'&&rep&&<Overview rep={rep} reports={reports} projects={projects} comments={comments} ce={ce} up={upRep} tTasks={tTasks} tProgress={tProgress} print={printOverview} refreshDaily={refreshFromDaily} recalcAll={recalcAll} mPlans={mPlans} reload={reload} steps={steps} isA={isA} onOpen={(id)=>{setPmTab(null);setPmOpen(id)}}/>}
       {view==='projects'&&<Projects projects={projects} setProjects={setProjects} comments={comments} setComments={setComments} ce={ce} reports={reports} aIdx={aIdx} profile={profile} reload={reload} rep={rep} upRep={upRep}/>}
       {view==='tactical'&&<Tactical tasks={tTasks} progress={tProgress} reports={reports} aIdx={aIdx} ce={ce} reload={reload} profile={profile} mPlans={mPlans}/>}
       {view==='plan'&&<Plan plans={mPlans} ce={ce} reload={reload}/>}
@@ -113,7 +132,7 @@ function Main({profile}){
     </>}
 
     {/* MONTHLY */}
-    {page==='monthly'&&ce&&<MonthlyReport reports={reports} projects={projects} comments={comments} mPlans={mPlans} setMPlans={setMPlans} ce={ce} reload={reload}/>}
+    {page==='monthly'&&ce&&<MonthlyReport reports={reports} projects={projects} comments={comments} mPlans={mPlans} setMPlans={setMPlans} ce={ce} reload={reload} projSales={projSales} isA={isA} onOpen={(id)=>{setPmTab('sales');setPmOpen(id)}}/>}
 
     {/* YOY */}
     {page==='yoy'&&<YoYReport/>}
@@ -154,5 +173,13 @@ function Main({profile}){
     {page==='admin'&&isA&&<Admin profiles={allProfiles} projects={projects} reports={reports} aIdx={aIdx} reload={reload} rep={rep} upRep={upRep}/>}
 
     </div>
+    {/* переключатель языка — справа сверху */}
+    <div style={{position:'fixed',top:12,right:16,zIndex:900,display:'flex',gap:10,alignItems:'center'}}>
+      <span title={T('Кто смотрит отчёт')} style={{display:'inline-flex',alignItems:'center',gap:8,background:'#fff',border:'1px solid #E4E6E9',borderRadius:999,padding:'3px 12px 3px 3px',fontSize:13,color:'#16181B',boxShadow:'0 1px 3px rgba(16,24,40,.06)'}}><span style={{width:24,height:24,borderRadius:'50%',background:'#DDF0B5',color:'#2F5200',fontSize:11,fontWeight:700,display:'inline-flex',alignItems:'center',justifyContent:'center'}}>{String(profile.name||'?').slice(0,1).toUpperCase()}</span>{profile.name}<span style={{color:'#8A9099'}}>· {T(isA?'администратор':ce?'редактор':'просмотр')}</span></span>
+      <div role="group" aria-label="Language" style={{display:'flex',gap:2,background:'#fff',border:'1px solid #E4E6E9',borderRadius:9,padding:3,boxShadow:'0 1px 3px rgba(16,24,40,.06)'}}>{['ru','en'].map(l=><button key={l} onClick={()=>getLang()!==l&&setLang(l)} aria-pressed={getLang()===l} style={{height:26,minWidth:34,border:getLang()===l?'1px solid #B9DE73':'1px solid transparent',borderRadius:7,cursor:'pointer',fontSize:12,fontWeight:700,fontFamily:'inherit',background:getLang()===l?'#DDF0B5':'transparent',color:getLang()===l?'#2F5200':'#6B717A'}}>{l.toUpperCase()}</button>)}</div>
+    </div>
+    {/* карточка проекта и создание проекта (новая система) */}
+    {pmOpen&&allProjects.find(x=>x.id===pmOpen)&&<ProjectModal key={pmOpen} sales={projSales} initialTab={pmTab} project={allProjects.find(x=>x.id===pmOpen)} allProjects={allProjects} steps={steps} comments={comments} profile={profile} ce={ce} people={people} onClose={()=>{setPmOpen(null);setPmTab(null)}} onOpen={(id)=>{setPmTab(null);setPmOpen(id)}} onNewSub={(pid)=>setPmNew(pid)} reload={reload}/>}
+    {pmNew!==null&&<NewProjectModal parentId={pmNew} allProjects={allProjects} people={people} profile={profile} onClose={()=>setPmNew(null)} onCreated={(id)=>{setPmNew(null);setPmOpen(id)}} reload={reload}/>}
   </div>
 }
