@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { T, L } from '../pm/i18n'
 import { supabase } from '../lib/supabase'
 import { S, CC, EdNum, chipStyle } from '../lib/ui'
 
@@ -17,9 +18,9 @@ function Plan({plans,ce,reload}){
     {plans.map(p=><button key={p.id} onClick={()=>setSel(p.id)} style={chipStyle(sel===p.id)}>{p.month_label}</button>)}
   </div>
 
-  <CC title={<span>{plan.month_label||sel} · <EdNum value={plan.days_in_month||daysInMonth} canEdit={ce} onSave={v=>upP('days_in_month',v)} style={{fontSize:16,fontWeight:600}}/> дней</span>}>
+  <CC title={<span>{plan.month_label||sel} · <EdNum value={plan.days_in_month||daysInMonth} canEdit={ce} onSave={v=>upP('days_in_month',v)} style={{fontSize:16,fontWeight:600}}/> {T('дней')}</span>}>
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:12}}>
-      {[{l:'Бюджет команда',k:'team_budget',pre:'$'},{l:'ADS бюджет',k:'ads_budget',pre:'$'},{l:'Бюджет сервисы',k:'services_budget',pre:'$'},{l:'Бюджет Awareness',k:'awareness_budget',pre:'$'},{l:'План продаж',k:'total_plan'}].map(x=>
+      {[{l:T('Бюджет команда'),k:'team_budget',pre:'$'},{l:T('ADS бюджет'),k:'ads_budget',pre:'$'},{l:T('Бюджет сервисы'),k:'services_budget',pre:'$'},{l:T('Бюджет Awareness'),k:'awareness_budget',pre:'$'},{l:T('План продаж'),k:'total_plan'}].map(x=>
         <div key={x.k} style={{background:S.bg,borderRadius:10,padding:'22px 16px'}}>
           <div style={{fontSize:14,color:S.i3}}>{x.l}</div>
           <div style={{fontSize:20,fontWeight:500,margin:'4px 0'}}>{x.pre||''}<EdNum value={plan[x.k]} canEdit={ce} onSave={v=>upP(x.k,v)} style={{fontSize:20,fontWeight:500}}/></div>
@@ -27,14 +28,14 @@ function Plan({plans,ce,reload}){
     </div>
   </CC>
 
-  <CC title="План по каналам" right={<span style={{fontSize:14,color:S.i3}}>Всего план: {totalPlanSales} · {daysInMonth} дн.</span>}>
+  <CC title={T("План по каналам")} right={<span style={{fontSize:14,color:S.i3}}>{T('Всего план:')} {totalPlanSales} · {daysInMonth} {T('дн.')}</span>}>
     <div style={{display:'grid',gridTemplateColumns:'160px 1fr 1fr 1fr',gap:4,padding:'8px 0',borderBottom:`1px solid ${S.ln}`,fontSize:14,color:S.i3,fontWeight:500}}>
-      <span>Канал</span><span style={{textAlign:'right'}}>План продаж</span><span style={{textAlign:'right'}}>В день</span><span style={{textAlign:'right'}}>Плановый CPO</span>
+      <span>{T('Канал')}</span><span style={{textAlign:'right'}}>{T('План продаж')}</span><span style={{textAlign:'right'}}>{T('В день')}</span><span style={{textAlign:'right'}}>{T('Плановый CPO')}</span>
     </div>
     {chDefs.map(c=>{const v=cp[c.k]||{};return<div key={c.k} style={{display:'grid',gridTemplateColumns:'160px 1fr 1fr 1fr',gap:4,padding:'10px 0',borderBottom:`1px solid ${S.ln}`,alignItems:'center'}}>
       <div><div style={{fontWeight:500,fontSize:16}}>{c.l}</div><div style={{fontSize:14,color:S.i3}}>{c.desc}</div></div>
       <span style={{textAlign:'right'}}><EdNum value={v.planSales} canEdit={ce} onSave={val=>upCp(c.k,'planSales',val)} style={{fontSize:14,fontWeight:500}}/></span>
-      <span style={{textAlign:'right'}}><EdNum value={v.salesPerDay} canEdit={ce} onSave={val=>upCp(c.k,'salesPerDay',val)} style={{fontSize:16,color:S.i2}}/><span style={{fontSize:14,color:S.i3}}> /день</span></span>
+      <span style={{textAlign:'right'}}><EdNum value={v.salesPerDay} canEdit={ce} onSave={val=>upCp(c.k,'salesPerDay',val)} style={{fontSize:16,color:S.i2}}/><span style={{fontSize:14,color:S.i3}}> {T('/день')}</span></span>
       <span style={{textAlign:'right'}}>$<EdNum value={v.planCpo} canEdit={ce} onSave={val=>upCp(c.k,'planCpo',val)} style={{fontSize:14,fontWeight:500}}/></span>
     </div>})}
   </CC>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, Fragment } from 'react'
+import { T, L } from '../pm/i18n'
 import { supabase } from '../lib/supabase'
 import { S, Label, chipStyle, ACC } from '../lib/ui'
 
@@ -13,7 +14,7 @@ const ST = {
   '': { bg: '#E4E6E9', tx: '#585E65', w: 0 },
 }
 const st = (s) => ST[s] || ST['']
-const MN = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+const MN = [T('янв'), T('фев'), T('мар'), T('апр'), T('май'), T('июн'), T('июл'), T('авг'), T('сен'), T('окт'), T('ноя'), T('дек')]
 const MS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAY = 86400000
 
@@ -37,7 +38,7 @@ function parse(tabs) {
   const plan = objs(tabs['Projects Plan']).filter((o) => o.ID).map((o) => ({
     id: String(o.ID).trim(), name: o.Project, brief: o.Brief, desc: o.Description, owner: o.Owner, stage: o.Stage, type: o.Type, outcome: o.Outcome,
     base: num(o.Baseline), exp: num(o['Expected Sales']), total: num(o['Total Sales']), expTotal: num(o['Expected Sales (total)']),
-    prio: num(o.Priority), c: pick(o, 'Сложность'), i: pick(o, 'Импакт'), u: o.Urgency, parent: String(o['Parent ID'] || '').trim(), level: o.Level, budget: o['Additional Budget'], oldId: o['Old ID'],
+    prio: num(o.Priority), c: pick(o, T('Сложность')), i: pick(o, T('Импакт')), u: o.Urgency, parent: String(o['Parent ID'] || '').trim(), level: o.Level, budget: o['Additional Budget'], oldId: o['Old ID'],
   }))
   const byId = {}; plan.forEach((p) => { byId[p.id] = p })
   const subs = {}; plan.forEach((p) => { if (p.parent) (subs[p.parent] = subs[p.parent] || []).push(p) })
@@ -102,7 +103,7 @@ export default function Workshop({ ce }) {
   useEffect(() => { const onKey = (e) => { if (e.key === 'Escape') setCell(null) }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [])
   const load = async () => {
     setLoading(true); setErr('')
-    try { const r = await fetch('/api/workshop'); const d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || 'Ошибка загрузки'); WS_MEM = d; setRaw(d) } catch (e) { setErr(e.message) } finally { setLoading(false) }
+    try { const r = await fetch('/api/workshop'); const d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || T('Ошибка загрузки')); WS_MEM = d; setRaw(d) } catch (e) { setErr(e.message) } finally { setLoading(false) }
   }
   // «Обновить»: перечитать таблицу, обновить кэш и карточки проектов
   const refresh = async (quiet) => {
@@ -110,16 +111,16 @@ export default function Workshop({ ce }) {
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const r = await fetch('/api/workshop?action=refresh', { method: 'POST', headers: { Authorization: 'Bearer ' + (session?.access_token || '') } })
-      const d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || 'Ошибка обновления')
+      const d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || T('Ошибка обновления'))
       const next = { tabs: d.tabs, fetchedAt: d.fetchedAt }; WS_MEM = next; setRaw(next)
-      setSyncInfo([d.created?.length && `новых проектов: ${d.created.length}`, d.linked?.length && `связано с 2026: ${d.linked.length}`, d.toProgress?.length && `«в работе»: ${d.toProgress.length}`, `комментариев недель: ${d.comments ?? 0}`, `этапов: ${d.steps ?? 0}`, d.subsCreated?.length && `новых подпроектов: ${d.subsCreated.length}`, d.stepsError && `⚠ этапы не перенесены: ${d.stepsError}`, d.sales != null && `продаж по месяцам: ${d.sales}`, d.salesError && `⚠ продажи не перенесены: ${d.salesError}`].filter(Boolean).join(' · '))
+      setSyncInfo([d.created?.length && L(`новых проектов: ${d.created.length}`, `new projects: ${d.created.length}`), d.linked?.length && L(`связано с 2026: ${d.linked.length}`, `linked to 2026: ${d.linked.length}`), d.toProgress?.length && L(`«в работе»: ${d.toProgress.length}`, `“in progress”: ${d.toProgress.length}`), L(`комментариев недель: ${d.comments ?? 0}`, `weekly comments: ${d.comments ?? 0}`), L(`этапов: ${d.steps ?? 0}`, `steps: ${d.steps ?? 0}`), d.subsCreated?.length && L(`новых подпроектов: ${d.subsCreated.length}`, `new subprojects: ${d.subsCreated.length}`), d.stepsError && L(`⚠ этапы не перенесены: ${d.stepsError}`, `⚠ steps not imported: ${d.stepsError}`), d.sales != null && L(`продаж по месяцам: ${d.sales}`, `monthly sales: ${d.sales}`), d.salesError && L(`⚠ продажи не перенесены: ${d.salesError}`, `⚠ sales not imported: ${d.salesError}`)].filter(Boolean).join(' · '))
     } catch (e) { if (!quiet) setErr(e.message) } finally { setRefreshing(false) }
   }
   useEffect(() => { if (!WS_MEM) load() }, [])
   const D = useMemo(() => (raw ? parse(raw.tabs) : null), [raw])
 
-  if (loading && !D) return <div style={{ ...card, color: S.i3 }}>Загружаю Growth Workshop 2027…</div>
-  if (err && !D) return <div style={{ ...card, color: '#A71F00' }}>Не удалось загрузить таблицу: {err} <button onClick={load} style={{ ...chipStyle(false), marginLeft: 8 }}>Повторить</button></div>
+  if (loading && !D) return <div style={{ ...card, color: S.i3 }}>{T('Загружаю Growth Workshop 2027…')}</div>
+  if (err && !D) return <div style={{ ...card, color: '#A71F00' }}>{T('Не удалось загрузить таблицу:')} {err} <button onClick={load} style={{ ...chipStyle(false), marginLeft: 8 }}>{T('Повторить')}</button></div>
   if (!D) return null
 
   // ---------- фильтры: направление, владелец, поиск ----------
@@ -139,18 +140,18 @@ export default function Workshop({ ce }) {
   const noteOf = (s, w) => { const n = weekN(s, w); return n <= 10 ? s.wk[n - 1] : '' }
 
   const saveNote = async (s, w, text) => {
-    const n = weekN(s, w); if (n > 10) { alert('В Timeline есть только колонки Week 1–10'); return }
+    const n = weekN(s, w); if (n > 10) { alert(T('В Timeline есть только колонки Week 1–10')); return }
     const key = s.id + '|' + s.n + '|' + n; setSaving(key)
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const r = await fetch('/api/workshop', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (session?.access_token || '') }, body: JSON.stringify({ id: s.id, step: s.n, week: n, text }) })
-      const d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || 'Ошибка')
+      const d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || T('Ошибка'))
       s.wk[n - 1] = text; setDrafts((p) => { const x = { ...p }; delete x[key]; return x })
       refresh(true)
-    } catch (e) { alert('Не сохранилось: ' + e.message) } finally { setSaving('') }
+    } catch (e) { alert(T('Не сохранилось: ') + e.message) } finally { setSaving('') }
   }
 
-  const tabs = [['dash', 'Дашборд'], ['road', 'Roadmap'], ['monthly', 'Monthly Report'], ['quarter', 'Quarterly']]
+  const tabs = [['dash', T('Дашборд')], ['road', 'Roadmap'], ['monthly', 'Monthly Report'], ['quarter', 'Quarterly']]
   const scrollBox = (minW, extra) => ({ ...card, padding: 0, overflow: 'auto', maxHeight: 'calc(100vh - 210px)', minHeight: 320, ...extra, '--minw': minW })
 
   // ---------- шапка: закреплённая панель ----------
@@ -158,19 +159,19 @@ export default function Workshop({ ce }) {
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 22, fontWeight: 600 }}>Workshop 2027</span>
-        <span style={{ fontSize: 12, color: S.i3 }}>данные таблицы на {raw?.fetchedAt ? new Date(raw.fetchedAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}{syncInfo ? ' · ' + syncInfo : ''}</span>
+        <span style={{ fontSize: 12, color: S.i3 }}>{T('данные таблицы на')} {raw?.fetchedAt ? new Date(raw.fetchedAt).toLocaleString(L('ru-RU','en-US'), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}{syncInfo ? ' · ' + syncInfo : ''}</span>
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск: проект, ID, владелец" aria-label="Поиск" style={{ height: 36, width: 240, border: `1px solid ${S.ln}`, borderRadius: 10, padding: '0 12px', fontSize: 13, fontFamily: 'inherit', background: '#fff' }} />
-        <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Владелец" style={{ height: 36, border: `1px solid ${S.ln}`, borderRadius: 10, padding: '0 10px', fontSize: 13, background: '#fff', fontFamily: 'inherit' }}><option value="all">Все владельцы</option>{owners.map((o) => <option key={o} value={o}>{o}</option>)}</select>
-        <a href="https://docs.google.com/spreadsheets/d/1MtyFbfbESIxm8SRlDe6tRvQSwJ62-4Yaw8RfTa-dR4k/edit" target="_blank" rel="noreferrer" style={{ ...chipStyle(false), textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Таблица ↗</a>
-        <button onClick={() => refresh(false)} disabled={refreshing} title="Перечитать таблицу и обновить карточки проектов. Автоматически — каждую ночь в 00:00 по Израилю" style={{ fontSize: 13, color: ACC.tx, background: ACC.bg, border: `1px solid ${ACC.bd}`, borderRadius: 10, padding: '7px 14px', cursor: refreshing ? 'wait' : 'pointer', fontWeight: 600, minHeight: 36 }}>{refreshing ? 'Обновляю из таблицы…' : 'Обновить из таблицы'}</button>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Поиск: проект, ID, владелец")} aria-label={T("Поиск")} style={{ height: 36, width: 240, border: `1px solid ${S.ln}`, borderRadius: 10, padding: '0 12px', fontSize: 13, fontFamily: 'inherit', background: '#fff' }} />
+        <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label={T("Владелец")} style={{ height: 36, border: `1px solid ${S.ln}`, borderRadius: 10, padding: '0 10px', fontSize: 13, background: '#fff', fontFamily: 'inherit' }}><option value="all">{T('Все владельцы')}</option>{owners.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+        <a href="https://docs.google.com/spreadsheets/d/1MtyFbfbESIxm8SRlDe6tRvQSwJ62-4Yaw8RfTa-dR4k/edit" target="_blank" rel="noreferrer" style={{ ...chipStyle(false), textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>{T('Таблица ↗')}</a>
+        <button onClick={() => refresh(false)} disabled={refreshing} title={T("Перечитать таблицу и обновить карточки проектов. Автоматически — каждую ночь в 00:00 по Израилю")} style={{ fontSize: 13, color: ACC.tx, background: ACC.bg, border: `1px solid ${ACC.bd}`, borderRadius: 10, padding: '7px 14px', cursor: refreshing ? 'wait' : 'pointer', fontWeight: 600, minHeight: 36 }}>{refreshing ? T('Обновляю из таблицы…') : T('Обновить из таблицы')}</button>
       </div>
     </div>
     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
       <div style={{ display: 'flex', gap: 4, background: '#fff', borderRadius: 12, padding: 4, boxShadow: S.sh }}>{tabs.map(([v, l]) => <button key={v} onClick={() => { setTab(v); setCell(null) }} style={{ fontSize: 13, border: 'none', borderRadius: 9, padding: '7px 13px', cursor: 'pointer', background: tab === v ? ACC.bg : 'transparent', color: tab === v ? ACC.tx : S.ink, fontWeight: tab === v ? 600 : 500, fontFamily: 'inherit' }}>{l}</button>)}</div>
-      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{['all', ...STAGES].map((v) => <button key={v} onClick={() => setStage(v)} style={{ ...chipStyle(stage === v), padding: '5px 11px', minHeight: 30, fontSize: 12 }}>{v === 'all' ? 'Все направления' : v}</button>)}</div>
-      {filtering && <button onClick={() => { setQ(''); setOwner('all') }} style={{ fontSize: 12, color: '#1761CB', background: 'none', border: 'none', cursor: 'pointer' }}>Сбросить поиск и владельца</button>}
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{['all', ...STAGES].map((v) => <button key={v} onClick={() => setStage(v)} style={{ ...chipStyle(stage === v), padding: '5px 11px', minHeight: 30, fontSize: 12 }}>{v === 'all' ? T('Все направления') : v}</button>)}</div>
+      {filtering && <button onClick={() => { setQ(''); setOwner('all') }} style={{ fontSize: 12, color: '#1761CB', background: 'none', border: 'none', cursor: 'pointer' }}>{T('Сбросить поиск и владельца')}</button>}
     </div>
   </div>
 
@@ -203,24 +204,24 @@ export default function Workshop({ ce }) {
     return <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          {Big({ l: 'Baseline · окт 26', v: fmt(base), sub: 'продаж в месяц сейчас' })}
-          {Big({ l: `Сейчас · ${mLbl(nowLbl)}`, v: fmt(now), sub: base != null && now != null ? `${now - base >= 0 ? '+' : ''}${fmt(now - base)} к baseline` : '' })}
-          {Big({ l: 'План · дек 27', v: fmt(planEnd), sub: planEnd && base != null ? `+${fmt(planEnd - base)} к baseline · ориентир`: 'PLAN SALES', color: '#1761CB' })}
-          {Big({ l: 'Потенциал мер · конец 2027', v: fmt(potential), sub: `baseline + ${fmt(expTot)} от мер · если всё сработает`, color: '#3B6402' })}
+          {Big({ l: T('Baseline · окт 26'), v: fmt(base), sub: T('продаж в месяц сейчас') })}
+          {Big({ l: L(`Сейчас · ${mLbl(nowLbl)}`, `Now · ${mLbl(nowLbl)}`), v: fmt(now), sub: base != null && now != null ? L(`${now - base >= 0 ? '+' : ''}${fmt(now - base)} к baseline`, `${now - base >= 0 ? '+' : ''}${fmt(now - base)} vs baseline`) : '' })}
+          {Big({ l: T('План · дек 27'), v: fmt(planEnd), sub: planEnd && base != null ? L(`+${fmt(planEnd - base)} к baseline · ориентир`, `+${fmt(planEnd - base)} vs baseline · target`): 'PLAN SALES', color: '#1761CB' })}
+          {Big({ l: T('Потенциал мер · конец 2027'), v: fmt(potential), sub: L(`baseline + ${fmt(expTot)} от мер · если всё сработает`, `baseline + ${fmt(expTot)} from measures · if everything works`), color: '#3B6402' })}
         </div>
         <div style={{ position: 'relative', height: 44, marginTop: 4 }}>
           <div style={{ position: 'absolute', left: 0, right: 0, top: 16, height: 10, background: '#EEF0F2', borderRadius: 6 }} />
           {base != null && potential != null && <div style={{ position: 'absolute', left: pos(base), width: `calc(${pos(potential)} - ${pos(base)})`, top: 16, height: 10, background: '#E4F2C8', borderRadius: 6 }} />}
           {base != null && now != null && <div style={{ position: 'absolute', left: pos(Math.min(base, now)), width: `calc(${pos(Math.max(base, now))} - ${pos(Math.min(base, now))})`, top: 16, height: 10, background: now >= base ? '#8CC63F' : '#F18B0E', borderRadius: 6 }} />}
-          {[[base, 'baseline', S.i2], [now, 'сейчас', '#3B6402'], [planEnd, 'план', '#1761CB'], [potential, 'потенциал', '#3B6402']].filter(([v]) => v != null).map(([v, l, col], i) => <div key={i} style={{ position: 'absolute', left: pos(v), top: 0, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}><span style={{ fontSize: 10, color: col, whiteSpace: 'nowrap' }}>{l}</span><span style={{ width: 2, height: 22, background: col, marginTop: 1 }} /></div>)}
+          {[[base, 'baseline', S.i2], [now, T('сейчас'), '#3B6402'], [planEnd, T('план'), '#1761CB'], [potential, T('потенциал'), '#3B6402']].filter(([v]) => v != null).map(([v, l, col], i) => <div key={i} style={{ position: 'absolute', left: pos(v), top: 0, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}><span style={{ fontSize: 10, color: col, whiteSpace: 'nowrap' }}>{l}</span><span style={{ width: 2, height: 22, background: col, marginTop: 1 }} /></div>)}
         </div>
-        <span style={{ fontSize: 12, color: S.i3 }}>До плана пройдено {planEnd && base != null && now != null ? pct(now - base, planEnd - base) : 0}% пути · до потенциала {potential && base != null && now != null ? pct(now - base, potential - base) : 0}%. Цифры берутся из таблицы: TOTAL-SALES, PLAN SALES и Target (+) на листе Dashboard.</span>
+        <span style={{ fontSize: 12, color: S.i3 }}>{T('До плана пройдено')} {planEnd && base != null && now != null ? pct(now - base, planEnd - base) : 0}{T('% пути · до потенциала')} {potential && base != null && now != null ? pct(now - base, potential - base) : 0}{T('%. Цифры берутся из таблицы: TOTAL-SALES, PLAN SALES и Target (+) на листе Dashboard.')}</span>
       </div>
 
       <div style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>Продажи компании: факт, план и потенциал</span><span style={{ display: 'flex', gap: 14, fontSize: 12, color: S.i2, flexWrap: 'wrap' }}><span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: '#8CC63F', marginRight: 5 }} />факт</span><span><span style={{ display: 'inline-block', width: 12, height: 3, background: '#1761CB', marginRight: 5, verticalAlign: 'middle' }} />план (PLAN SALES)</span><span><span style={{ display: 'inline-block', width: 12, height: 0, borderTop: '2px dashed #3B6402', marginRight: 5, verticalAlign: 'middle' }} />потенциал мер</span></span></div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{T('Продажи компании: факт, план и потенциал')}</span><span style={{ display: 'flex', gap: 14, fontSize: 12, color: S.i2, flexWrap: 'wrap' }}><span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: '#8CC63F', marginRight: 5 }} />{T('факт')}</span><span><span style={{ display: 'inline-block', width: 12, height: 3, background: '#1761CB', marginRight: 5, verticalAlign: 'middle' }} />{T('план (PLAN SALES)')}</span><span><span style={{ display: 'inline-block', width: 12, height: 0, borderTop: '2px dashed #3B6402', marginRight: 5, verticalAlign: 'middle' }} />{T('потенциал мер')}</span></span></div>
         <div style={{ overflowX: 'auto' }}><div style={{ display: 'grid', gridTemplateColumns: `repeat(${series.length},minmax(28px,1fr))`, gap: 5, alignItems: 'end', height: 210, minWidth: series.length * 33 }}>
-          {series.map((x, i) => <div key={i} title={`${mLbl(x.k)}: факт ${fmt(x.fact) || '—'} · план ${fmt(x.plan) || '—'} · потенциал ${fmt(x.pot) || '—'}`} style={{ position: 'relative', height: 210, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center' }}>
+          {series.map((x, i) => <div key={i} title={L(`${mLbl(x.k)}: факт ${fmt(x.fact) || '—'} · план ${fmt(x.plan) || '—'} · потенциал ${fmt(x.pot) || '—'}`, `${mLbl(x.k)}: actual ${fmt(x.fact) || '—'} · plan ${fmt(x.plan) || '—'} · potential ${fmt(x.pot) || '—'}`)} style={{ position: 'relative', height: 210, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center' }}>
             {x.pot != null && <span style={{ position: 'absolute', left: 0, right: 0, borderTop: '2px dashed #3B6402', bottom: Math.round(x.pot / maxC * 180) }} />}
             {x.plan != null && <span style={{ position: 'absolute', left: 0, right: 0, height: 3, background: '#1761CB', bottom: Math.round(x.plan / maxC * 180) }} />}
             <span style={{ fontSize: 9, color: S.i2, marginBottom: 3 }}>{fmt(x.fact)}</span>
@@ -231,32 +232,32 @@ export default function Workshop({ ce }) {
       </div>
 
       <div style={{ ...card, padding: 0, overflowX: 'auto' }}><div style={{ minWidth: 760 }}>
-        <div style={{ padding: '14px 20px 6px', fontSize: 16, fontWeight: 600 }}>По направлениям</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(6,1fr) 1.2fr', gap: 10, padding: '8px 20px', borderBottom: `1px solid ${S.ln}` }}><span style={{ ...th2, textAlign: 'left' }}>Направление</span>{['Baseline', 'Сейчас', '+Expected', 'Цель 2027', 'Прирост', '% цели'].map((h) => <span key={h} style={th2}>{h}</span>)}<span style={th2}>Health</span></div>
+        <div style={{ padding: '14px 20px 6px', fontSize: 16, fontWeight: 600 }}>{T('По направлениям')}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(6,1fr) 1.2fr', gap: 10, padding: '8px 20px', borderBottom: `1px solid ${S.ln}` }}><span style={{ ...th2, textAlign: 'left' }}>{T('Направление')}</span>{['Baseline', T('Сейчас'), '+Expected', T('Цель 2027'), T('Прирост'), T('% цели')].map((h) => <span key={h} style={th2}>{h}</span>)}<span style={th2}>Health</span></div>
         {dirRows.map((r, i) => { const b = num(r[1]) || 0, n = num(r[2]), e = num(r[3]) || 0
-          return <div key={i} className="ws-row" onClick={() => setStage(stage === r[0] ? 'all' : r[0])} title="Показать меры этого направления" style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(6,1fr) 1.2fr', gap: 10, padding: '11px 20px', fontSize: 14, borderBottom: '1px solid #F1F2F4', alignItems: 'center', cursor: 'pointer', background: stage === r[0] ? '#F4FAF1' : undefined }}>
+          return <div key={i} className="ws-row" onClick={() => setStage(stage === r[0] ? 'all' : r[0])} title={T("Показать меры этого направления")} style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(6,1fr) 1.2fr', gap: 10, padding: '11px 20px', fontSize: 14, borderBottom: '1px solid #F1F2F4', alignItems: 'center', cursor: 'pointer', background: stage === r[0] ? '#F4FAF1' : undefined }}>
             <span style={{ fontWeight: 500 }}>{r[0]}</span><span style={{ textAlign: 'right' }}>{fmt(b)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(n)}</span><span style={{ textAlign: 'right', color: '#3B6402' }}>+{fmt(e)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(b + e)}</span><span style={{ textAlign: 'right' }}>{r[4] || '0'}</span><span style={{ textAlign: 'right' }}>{r[5]}</span><span style={{ textAlign: 'right' }}><span style={{ fontSize: 11, fontWeight: 600, color: S.i2, background: '#F1F2F4', borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap' }}>{r[6]}</span></span>
           </div> })}
       </div></div>
 
       <div style={{ ...card, padding: 0 }}>
-        <div style={{ padding: '14px 20px 6px', display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>По мерам (проектам)</span><span style={{ fontSize: 12, color: S.i3 }}>Показано {projRows.length} из {D.top.length} · ожидаемый вклад +{fmt(sumExp)} · фактический прирост {sumGr > 0 ? '+' : ''}{fmt(sumGr)} · Сейчас = {mLbl(nowLbl)}</span></div>
+        <div style={{ padding: '14px 20px 6px', display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{T('По мерам (проектам)')}</span><span style={{ fontSize: 12, color: S.i3 }}>{T('Показано')} {projRows.length} {T('из')} {D.top.length} {T('· ожидаемый вклад +')}{fmt(sumExp)} {T('· фактический прирост')} {sumGr > 0 ? '+' : ''}{fmt(sumGr)} {T('· Сейчас =')} {mLbl(nowLbl)}</span></div>
         <div style={{ padding: '4px 20px 12px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', borderBottom: `1px solid ${S.ln}` }}>
-          <span style={{ fontSize: 12, color: S.i3 }}>Статус:</span>{statuses.map((s) => { const on = mf.st.includes(s); return <button key={s} onClick={() => setMf({ ...mf, st: on ? mf.st.filter((x) => x !== s) : [...mf.st, s] })} style={{ ...chipStyle(on), height: 30, fontSize: 12 }}>{s}</button> })}
-          <select value={mf.growth} onChange={(e) => setMf({ ...mf, growth: e.target.value })} aria-label="Прирост" style={fsel}><option value="">Любой прирост</option><option value="up">Растут</option><option value="down">Падают</option><option value="zero">Без изменений</option></select>
-          <select value={mf.sort} onChange={(e) => setMf({ ...mf, sort: e.target.value })} aria-label="Сортировка" style={fsel}><option value="exp">По ожидаемому вкладу</option><option value="growth">По приросту</option><option value="done">По выполнению</option><option value="base">По baseline</option></select>
-          {hasF && <button onClick={() => { setMf({ st: [], growth: '', sort: mf.sort }); setStage('all'); setOwner('all'); setQ('') }} style={{ height: 32, border: 'none', background: 'none', color: '#1761CB', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>Сбросить фильтры</button>}
-          <span style={{ fontSize: 12, color: S.i3, marginLeft: 'auto' }}>Направление, владелец и поиск — фильтры вверху страницы</span>
+          <span style={{ fontSize: 12, color: S.i3 }}>{T('Статус:')}</span>{statuses.map((s) => { const on = mf.st.includes(s); return <button key={s} onClick={() => setMf({ ...mf, st: on ? mf.st.filter((x) => x !== s) : [...mf.st, s] })} style={{ ...chipStyle(on), height: 30, fontSize: 12 }}>{s}</button> })}
+          <select value={mf.growth} onChange={(e) => setMf({ ...mf, growth: e.target.value })} aria-label={T("Прирост")} style={fsel}><option value="">{T('Любой прирост')}</option><option value="up">{T('Растут')}</option><option value="down">{T('Падают')}</option><option value="zero">{T('Без изменений')}</option></select>
+          <select value={mf.sort} onChange={(e) => setMf({ ...mf, sort: e.target.value })} aria-label={T("Сортировка")} style={fsel}><option value="exp">{T('По ожидаемому вкладу')}</option><option value="growth">{T('По приросту')}</option><option value="done">{T('По выполнению')}</option><option value="base">{T('По baseline')}</option></select>
+          {hasF && <button onClick={() => { setMf({ st: [], growth: '', sort: mf.sort }); setStage('all'); setOwner('all'); setQ('') }} style={{ height: 32, border: 'none', background: 'none', color: '#1761CB', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>{T('Сбросить фильтры')}</button>}
+          <span style={{ fontSize: 12, color: S.i3, marginLeft: 'auto' }}>{T('Направление, владелец и поиск — фильтры вверху страницы')}</span>
         </div>
         <div className="ws-scroll" style={{ overflow: 'auto', maxHeight: 'calc(100vh - 220px)' }}><div style={{ minWidth: 820 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '70px minmax(260px,3fr) repeat(5,1fr) 1.4fr', gap: 10, padding: '8px 20px', borderBottom: `1px solid ${S.ln}`, position: 'sticky', top: 0, background: '#fff', zIndex: 2 }}><span style={{ ...th2, textAlign: 'left' }}>ID</span><span style={{ ...th2, textAlign: 'left' }}>Мера</span>{['Baseline', 'Сейчас', '+Expected', 'Цель 2027', 'Прирост'].map((h) => <span key={h} style={th2}>{h}</span>)}<span style={{ ...th2, textAlign: 'left' }}>Выполнение</span></div>
-          {projRows.length === 0 && <div style={{ padding: 20, fontSize: 14, color: S.i3 }}>Ничего не найдено — измени фильтры.</div>}
+          <div style={{ display: 'grid', gridTemplateColumns: '70px minmax(260px,3fr) repeat(5,1fr) 1.4fr', gap: 10, padding: '8px 20px', borderBottom: `1px solid ${S.ln}`, position: 'sticky', top: 0, background: '#fff', zIndex: 2 }}><span style={{ ...th2, textAlign: 'left' }}>ID</span><span style={{ ...th2, textAlign: 'left' }}>{T('Мера')}</span>{['Baseline', T('Сейчас'), '+Expected', T('Цель 2027'), T('Прирост')].map((h) => <span key={h} style={th2}>{h}</span>)}<span style={{ ...th2, textAlign: 'left' }}>{T('Выполнение')}</span></div>
+          {projRows.length === 0 && <div style={{ padding: 20, fontSize: 14, color: S.i3 }}>{T('Ничего не найдено — измени фильтры.')}</div>}
           {projRows.map(({ t, exp, b, n, total, gr, done }) => {
             return <div key={t.id} className="ws-row" style={{ display: 'grid', gridTemplateColumns: '70px minmax(260px,3fr) repeat(5,1fr) 1.4fr', gap: 10, padding: '10px 20px', fontSize: 13, borderBottom: '1px solid #F1F2F4', alignItems: 'center' }}>
               <span style={{ fontSize: 12, color: S.i3 }}>{t.id}</span><span style={{ lineHeight: 1.35 }}>{t.name}<span style={{ display: 'block', fontSize: 11, color: S.i3 }}>{t.stage} · {t.status}</span></span>
               <span style={{ textAlign: 'right' }}>{fmt(b)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(n)}</span><span style={{ textAlign: 'right', color: '#3B6402' }}>{exp ? '+' + fmt(exp) : '—'}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(total)}</span>
               <span style={{ textAlign: 'right', color: gr == null ? S.i3 : gr < 0 ? '#A71F00' : '#3B6402' }}>{gr == null ? '—' : (gr > 0 ? '+' : '') + fmt(gr)}</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{exp > 0 ? <><span style={{ flex: 1, height: 6, background: '#EEF0F2', borderRadius: 3 }}><span style={{ display: 'block', height: 6, width: done + '%', background: '#8CC63F', borderRadius: 3 }} /></span><span style={{ fontSize: 11, color: S.i2, width: 34, textAlign: 'right' }}>{Math.round(done)}%</span></> : <span style={{ fontSize: 11, color: S.i3 }}>без плана прироста</span>}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{exp > 0 ? <><span style={{ flex: 1, height: 6, background: '#EEF0F2', borderRadius: 3 }}><span style={{ display: 'block', height: 6, width: done + '%', background: '#8CC63F', borderRadius: 3 }} /></span><span style={{ fontSize: 11, color: S.i2, width: 34, textAlign: 'right' }}>{Math.round(done)}%</span></> : <span style={{ fontSize: 11, color: S.i3 }}>{T('без плана прироста')}</span>}</span>
             </div> })}
         </div></div>
       </div>
@@ -282,14 +283,14 @@ export default function Workshop({ ce }) {
       const cs = cellsFor(id, isParent); const sp = spanOf(id, isParent); const bg = sub ? '#FBFBFC' : '#fff'
       return <div className="ws-row" style={{ display: 'flex', borderBottom: '1px solid #F1F2F4', background: bg, width: LW + weeks.length * CW }}>
         <div className="ws-lbl" style={{ width: LW, flexShrink: 0, display: 'flex', gap: 8, alignItems: 'center', padding: sub ? '3px 10px 3px 40px' : '3px 10px', boxSizing: 'border-box', minWidth: 0, position: 'sticky', left: 0, background: bg, zIndex: 2, borderRight: `1px solid ${S.ln}` }}>
-          {isParent && <button onClick={() => setOpen({ ...open, [id]: !open[id] })} aria-label={open[id] ? 'Свернуть подпроекты' : 'Раскрыть подпроекты'} style={{ width: 22, height: 22, flexShrink: 0, borderRadius: 6, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer', padding: 0, fontSize: 12, color: S.i2 }}>{open[id] ? '−' : '+'}</button>}
+          {isParent && <button onClick={() => setOpen({ ...open, [id]: !open[id] })} aria-label={open[id] ? T('Свернуть подпроекты') : T('Раскрыть подпроекты')} style={{ width: 22, height: 22, flexShrink: 0, borderRadius: 6, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer', padding: 0, fontSize: 12, color: S.i2 }}>{open[id] ? '−' : '+'}</button>}
           <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <span style={{ fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={label}><span style={{ color: S.i3 }}>{id}</span> {label}{isParent && <span style={{ color: S.i3 }}> · {cnt} подпр.</span>}</span>
-            <span style={{ fontSize: 10, color: S.i3 }}>{sp ? dmy(sp[0]) + ' – ' + dmy(sp[1]) : 'без дат'}{D.byId[id]?.owner ? ' · ' + D.byId[id].owner : ''}</span>
+            <span style={{ fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={label}><span style={{ color: S.i3 }}>{id}</span> {label}{isParent && <span style={{ color: S.i3 }}> · {cnt} {T('подпр.')}</span>}</span>
+            <span style={{ fontSize: 10, color: S.i3 }}>{sp ? dmy(sp[0]) + ' – ' + dmy(sp[1]) : T('без дат')}{D.byId[id]?.owner ? ' · ' + D.byId[id].owner : ''}</span>
           </span>
         </div>
         {cs.map((c) => { const sel = cell && cell.id === id && cell.wi === c.wi; const s = c.status != null ? st(c.status) : null
-          return <button key={c.wi} className="ws-cell" onClick={() => setCell(c.status != null || c.hasNote ? { id, wi: c.wi, isParent, label } : null)} title={c.status != null ? `${label} · ${dm(weeks[c.wi][0])} · ${c.status || 'без статуса'}` : ''} style={{ position: 'relative', width: CW, height: 26, margin: '3px 0', flexShrink: 0, border: 'none', borderLeft: '1px solid #fff', padding: 0, fontSize: 10, fontWeight: 600, cursor: c.status != null ? 'pointer' : 'default', background: s ? s.bg : (c.wi === todayIdx ? '#FFF1EE' : 'transparent'), color: s ? s.tx : '#B7BCC2', outline: sel ? '2px solid #121416' : 'none', outlineOffset: -2, boxShadow: c.wi === todayIdx ? 'inset 0 0 0 1px #DD2A02' : 'none' }}>{c.text}{c.hasNote && <span style={{ position: 'absolute', top: 2, right: 2, width: 5, height: 5, borderRadius: '50%', background: '#A71F00' }} />}</button> })}
+          return <button key={c.wi} className="ws-cell" onClick={() => setCell(c.status != null || c.hasNote ? { id, wi: c.wi, isParent, label } : null)} title={c.status != null ? L(`${label} · ${dm(weeks[c.wi][0])} · ${c.status || T('без статуса')}`, `${label} · ${dm(weeks[c.wi][0])} · ${c.status || T('без статуса')}`) : ''} style={{ position: 'relative', width: CW, height: 26, margin: '3px 0', flexShrink: 0, border: 'none', borderLeft: '1px solid #fff', padding: 0, fontSize: 10, fontWeight: 600, cursor: c.status != null ? 'pointer' : 'default', background: s ? s.bg : (c.wi === todayIdx ? '#FFF1EE' : 'transparent'), color: s ? s.tx : '#B7BCC2', outline: sel ? '2px solid #121416' : 'none', outlineOffset: -2, boxShadow: c.wi === todayIdx ? 'inset 0 0 0 1px #DD2A02' : 'none' }}>{c.text}{c.hasNote && <span style={{ position: 'absolute', top: 2, right: 2, width: 5, height: 5, borderRadius: '50%', background: '#A71F00' }} />}</button> })}
       </div>
     }
     const first = (t) => { const sp = spanOf(t.id, !!D.subs[t.id]); return sp ? sp[0].getTime() : Infinity }
@@ -299,20 +300,20 @@ export default function Workshop({ ce }) {
     const W = LW + weeks.length * CW
     return <>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <span onClick={() => setHideNoDates(!hideNoDates)} style={toggleStyle()}><Box on={hideNoDates} />Скрыть проекты без дат</span>
-        <button onClick={() => { const o = {}; parents.forEach((id) => { o[id] = !allOpen }); setOpen({ ...open, ...o }) }} style={{ ...chipStyle(false), padding: '5px 11px', minHeight: 30, fontSize: 12 }}>{allOpen ? 'Свернуть все подпроекты' : 'Раскрыть все подпроекты'}</button>
-        <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, color: S.i2, marginLeft: 'auto' }}>{['In progress', 'Planned', 'Wait', 'At risk', ''].map((k) => <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 14, height: 10, borderRadius: 3, background: st(k).bg }} />{k || 'без статуса'}</span>)}<span>· ▸N — подпроектов в работе · <span style={{ color: '#A71F00' }}>●</span> комментарий</span></span>
+        <span onClick={() => setHideNoDates(!hideNoDates)} style={toggleStyle()}><Box on={hideNoDates} />{T('Скрыть проекты без дат')}</span>
+        <button onClick={() => { const o = {}; parents.forEach((id) => { o[id] = !allOpen }); setOpen({ ...open, ...o }) }} style={{ ...chipStyle(false), padding: '5px 11px', minHeight: 30, fontSize: 12 }}>{allOpen ? T('Свернуть все подпроекты') : T('Раскрыть все подпроекты')}</button>
+        <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, color: S.i2, marginLeft: 'auto' }}>{['In progress', 'Planned', 'Wait', 'At risk', ''].map((k) => <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 14, height: 10, borderRadius: 3, background: st(k).bg }} />{k || T('без статуса')}</span>)}<span>{T('· ▸N — подпроектов в работе ·')} <span style={{ color: '#A71F00' }}>●</span> {T('комментарий')}</span></span>
       </div>
       <div className="ws-scroll" style={scrollBox(W)}>
         <div style={{ width: W, position: 'relative' }}>
           <div style={{ display: 'flex', position: 'sticky', top: 0, zIndex: 5, background: '#fff', borderBottom: `1px solid ${S.ln}`, width: W }}>
-            <span style={{ width: LW, flexShrink: 0, padding: '8px 10px', ...th, position: 'sticky', left: 0, background: '#fff', zIndex: 6, borderRight: `1px solid ${S.ln}`, boxSizing: 'border-box' }}>Проект · сроки · владелец</span>
+            <span style={{ width: LW, flexShrink: 0, padding: '8px 10px', ...th, position: 'sticky', left: 0, background: '#fff', zIndex: 6, borderRight: `1px solid ${S.ln}`, boxSizing: 'border-box' }}>{T('Проект · сроки · владелец')}</span>
             <div>
               <div style={{ display: 'flex' }}>{weeks.map((w, i) => { const f = i === 0 || w[0].getMonth() !== weeks[i - 1][0].getMonth(); return <span key={i} style={{ width: CW, flexShrink: 0, fontSize: 10, fontWeight: 600, color: S.i2, whiteSpace: 'nowrap', overflow: 'visible', paddingTop: 6, paddingLeft: 2, borderLeft: `1px solid ${f ? '#C9CDD2' : 'transparent'}`, boxSizing: 'border-box' }}>{f ? MS[w[0].getMonth()] + ' ' + String(w[0].getFullYear()).slice(2) : ''}</span> })}</div>
               <div style={{ display: 'flex' }}>{weeks.map((w, i) => <span key={i} style={{ width: CW, flexShrink: 0, fontSize: 9, textAlign: 'center', padding: '3px 0 6px', ...(i === todayIdx ? { background: '#DD2A02', color: '#fff', fontWeight: 600, borderRadius: '4px 4px 0 0' } : { color: S.i3 }) }}>{String(w[0].getDate()).padStart(2, '0')}</span>)}</div>
             </div>
           </div>
-          {groups.length === 0 && <div style={{ padding: 24, color: S.i3, fontSize: 14, position: 'sticky', left: 0 }}>Ничего не найдено. Сбросьте поиск или фильтры.</div>}
+          {groups.length === 0 && <div style={{ padding: 24, color: S.i3, fontSize: 14, position: 'sticky', left: 0 }}>{T('Ничего не найдено. Сбросьте поиск или фильтры.')}</div>}
           {groups.map(([g, items]) => { const closed = !!closedGroups[g]
             return <div key={g}>
               <button onClick={() => setClosedGroups({ ...closedGroups, [g]: !closed })} style={{ display: 'block', width: W, textAlign: 'left', border: 'none', borderBottom: `1px solid ${S.ln}`, background: ACC.soft, cursor: 'pointer', padding: 0, position: 'sticky', top: 46, zIndex: 4 }}>
@@ -333,29 +334,29 @@ export default function Workshop({ ce }) {
     const list = cell.isParent ? (D.subs[cell.id] || []).flatMap((s) => stepsAt(s.id, w).map((x) => ({ ...x, who: s.id + ' · ' + s.name }))).concat(stepsAt(cell.id, w)) : stepsAt(cell.id, w)
     return <>
       <div onClick={() => setCell(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(18,20,22,.18)', zIndex: 1000 }} />
-      <aside role="dialog" aria-label="Неделя проекта" style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 'min(460px, 100vw)', background: '#fff', zIndex: 1001, boxShadow: '-8px 0 32px rgba(18,20,22,.14)', display: 'flex', flexDirection: 'column' }}>
+      <aside role="dialog" aria-label={T("Неделя проекта")} style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 'min(460px, 100vw)', background: '#fff', zIndex: 1001, boxShadow: '-8px 0 32px rgba(18,20,22,.14)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '18px 20px', borderBottom: `1px solid ${S.ln}`, display: 'flex', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: S.i3 }}>Неделя {dm(w[0])} – {dmy(w[1])}</div>
+            <div style={{ fontSize: 12, color: S.i3 }}>{T('Неделя')} {dm(w[0])} – {dmy(w[1])}</div>
             <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>{cell.id} · {cell.label}</div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-            <button onClick={() => setCell({ ...cell, wi: Math.max(0, cell.wi - 1) })} aria-label="Предыдущая неделя" style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer' }}>‹</button>
-            <button onClick={() => setCell({ ...cell, wi: Math.min(weeks.length - 1, cell.wi + 1) })} aria-label="Следующая неделя" style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer' }}>›</button>
-            <button onClick={() => setCell(null)} aria-label="Закрыть" style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer' }}>✕</button>
+            <button onClick={() => setCell({ ...cell, wi: Math.max(0, cell.wi - 1) })} aria-label={T("Предыдущая неделя")} style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer' }}>‹</button>
+            <button onClick={() => setCell({ ...cell, wi: Math.min(weeks.length - 1, cell.wi + 1) })} aria-label={T("Следующая неделя")} style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer' }}>›</button>
+            <button onClick={() => setCell(null)} aria-label={T("Закрыть")} style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${S.ln}`, background: '#fff', cursor: 'pointer' }}>✕</button>
           </div>
         </div>
         <div style={{ flex: 1, overflow: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {list.length === 0 && <span style={{ fontSize: 13, color: S.i3 }}>На этой неделе этапов нет.</span>}
+          {list.length === 0 && <span style={{ fontSize: 13, color: S.i3 }}>{T('На этой неделе этапов нет.')}</span>}
           {list.map((s, i) => { const n = weekN(s, w); const key = s.id + '|' + s.n + '|' + n; const val = drafts[key] ?? (n <= 10 ? s.wk[n - 1] : ''); const changed = drafts[key] != null && drafts[key] !== (s.wk[n - 1] || '')
             return <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 14, borderBottom: '1px solid #F1F2F4' }}>
               {s.who && <span style={{ fontSize: 12, color: S.i3 }}>{s.who}</span>}
-              <span style={{ fontSize: 14, fontWeight: 600 }}>Этап {s.n}: {s.name}</span>
-              <span style={{ fontSize: 12, color: S.i2 }}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 3, background: st(s.status).bg, marginRight: 6 }} />{s.status || 'без статуса'} · {dmy(s.start)} – {dmy(s.end)} · неделя {n} этапа</span>
-              {s.note && <span style={{ fontSize: 12, color: S.i2 }}>Заметка: {s.note}</span>}
-              {n > 10 ? <span style={{ fontSize: 12, color: S.i3 }}>Комментарии хранятся в Week 1–10, эта неделя — {n}-я.</span> : ce ? <>
-                <textarea value={val || ''} onChange={(e) => setDrafts({ ...drafts, [key]: e.target.value })} placeholder={`Комментарий к неделе ${n}: что сделано, что мешает`} rows={3} style={{ border: `1px solid ${S.ln}`, borderRadius: 10, padding: 10, fontSize: 13, resize: 'vertical', fontFamily: 'inherit' }} />
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><button disabled={!changed || saving === key} onClick={() => saveNote(s, w, val || '')} style={{ fontSize: 13, fontWeight: 600, border: `1px solid ${changed ? ACC.bd : S.ln}`, background: changed ? ACC.bg : '#F7F8F9', color: changed ? ACC.tx : S.i3, borderRadius: 9, padding: '7px 14px', cursor: changed ? 'pointer' : 'default' }}>{saving === key ? 'Сохраняю…' : 'Сохранить в таблицу'}</button><span style={{ fontSize: 11, color: S.i3 }}>→ Timeline, Week {n}</span></div>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{T('Этап')} {s.n}: {s.name}</span>
+              <span style={{ fontSize: 12, color: S.i2 }}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 3, background: st(s.status).bg, marginRight: 6 }} />{s.status || T('без статуса')} · {dmy(s.start)} – {dmy(s.end)} {T('· неделя')} {n} {T('этапа')}</span>
+              {s.note && <span style={{ fontSize: 12, color: S.i2 }}>{T('Заметка:')} {s.note}</span>}
+              {n > 10 ? <span style={{ fontSize: 12, color: S.i3 }}>{T('Комментарии хранятся в Week 1–10, эта неделя —')} {n}{T('-я.')}</span> : ce ? <>
+                <textarea value={val || ''} onChange={(e) => setDrafts({ ...drafts, [key]: e.target.value })} placeholder={L(`Комментарий к неделе ${n}: что сделано, что мешает`, `Comment for week ${n}: what was done, what's blocking`)} rows={3} style={{ border: `1px solid ${S.ln}`, borderRadius: 10, padding: 10, fontSize: 13, resize: 'vertical', fontFamily: 'inherit' }} />
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><button disabled={!changed || saving === key} onClick={() => saveNote(s, w, val || '')} style={{ fontSize: 13, fontWeight: 600, border: `1px solid ${changed ? ACC.bd : S.ln}`, background: changed ? ACC.bg : '#F7F8F9', color: changed ? ACC.tx : S.i3, borderRadius: 9, padding: '7px 14px', cursor: changed ? 'pointer' : 'default' }}>{saving === key ? T('Сохраняю…') : T('Сохранить в таблицу')}</button><span style={{ fontSize: 11, color: S.i3 }}>→ Timeline, Week {n}</span></div>
               </> : <span style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{val || '—'}</span>}
             </div> })}
         </div>
@@ -379,14 +380,14 @@ export default function Workshop({ ce }) {
         {R({ cells: head.map((h) => ({ v: h, style: { fontSize: 11, fontWeight: 600, color: S.i3 } })), bg: '#fff' }, 'h')}
         {totals.map((t, i) => R(t, 't' + i))}
       </div>
-      {rows.length === 0 && <div style={{ padding: 24, color: S.i3, fontSize: 14 }}>Ничего не найдено.</div>}
+      {rows.length === 0 && <div style={{ padding: 24, color: S.i3, fontSize: 14 }}>{T('Ничего не найдено.')}</div>}
       {rows.map((r, i) => R(r, i))}
     </div></div>
   }
   const moneyCell = (v) => v == null ? '' : '$' + fmt(v)
   const tableOpts = <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-    <span onClick={() => setDetails(!details)} style={toggleStyle()}><Box on={details} />Показать Status, Stage, Type, Baseline, Expected</span>
-    <span onClick={() => setHideEmpty(!hideEmpty)} style={toggleStyle()}><Box on={hideEmpty} />Скрыть проекты без продаж</span>
+    <span onClick={() => setDetails(!details)} style={toggleStyle()}><Box on={details} />{T('Показать Status, Stage, Type, Baseline, Expected')}</span>
+    <span onClick={() => setHideEmpty(!hideEmpty)} style={toggleStyle()}><Box on={hideEmpty} />{T('Скрыть проекты без продаж')}</span>
   </div>
   const metaCols = (t) => details ? [{ v: t.status, style: { fontSize: 11, fontWeight: 600, color: t.status === 'In progress' ? '#8A3500' : t.status === 'Planned' ? '#1761CB' : S.i2 } }, { v: t.stage, style: { color: S.i2 } }, { v: t.type, style: { color: S.i2 } }, { v: t.prio, style: { color: S.i2 } }, { v: fmt(t.base) }, { v: fmt(t.exp), style: { color: '#3B6402', fontWeight: 600 } }] : []
   const metaDefs = details ? [{ w: 92 }, { w: 120 }, { w: 70 }, { w: 44, align: 'right' }, { w: 64, align: 'right' }, { w: 70, align: 'right' }] : []
@@ -401,10 +402,10 @@ export default function Workshop({ ce }) {
     const rows = topRows.filter((t) => !hideEmpty || (t.months.slice(off, off + 12).some((v) => v))).map((t) => ({ cells: [{ v: t.id, style: { color: S.i2 } }, { v: t.name, style: { lineHeight: 1.3 } }, ...metaCols(t), { v: fmt(t.total), style: { fontWeight: 600 } }, ...cells(t.months)] }))
     const lbl = (l) => [{ v: '' }, { v: l }, ...metaCols({}).map(() => ''), '']
     return <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>{tableOpts}<div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 10 }}><span style={{ fontSize: 12, color: S.i3 }}>Зелёный — лучше медианы 3 прошлых месяцев, красный — хуже</span>{['2026', '2027'].map((y) => <button key={y} onClick={() => setYear(y)} style={{ ...chipStyle(year === y), padding: '5px 11px', minHeight: 30, fontSize: 12 }}>{y}</button>)}</div></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>{tableOpts}<div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 10 }}><span style={{ fontSize: 12, color: S.i3 }}>{T('Зелёный — лучше медианы 3 прошлых месяцев, красный — хуже')}</span>{['2026', '2027'].map((y) => <button key={y} onClick={() => setYear(y)} style={{ ...chipStyle(year === y), padding: '5px 11px', minHeight: 30, fontSize: 12 }}>{y}</button>)}</div></div>
       {Grid({ minW: 0,
         cols: [{ w: 60, sticky: true }, { w: 280, sticky: true }, ...metaDefs, { w: 62, align: 'right' }, ...Array.from({ length: 12 }, () => ({ w: 60, align: 'right' }))],
-        head: ['ID', 'Проект', ...metaHead, 'Total', ...MN.map((m) => m + ' ' + year.slice(2))],
+        head: ['ID', T('Проект'), ...metaHead, 'Total', ...MN.map((m) => m + ' ' + year.slice(2))],
         totals: [
           { cells: [...lbl('TOTAL-SALES'), ...cells(D.special['TOTAL-SALES'])], bg: ACC.soft, bold: true },
           { cells: [...lbl('TOTAL-CPO'), ...cells(D.special['TOTAL-CPO'], true, true)], bg: ACC.soft, bold: true },
@@ -426,7 +427,7 @@ export default function Workshop({ ce }) {
       {tableOpts}
       {Grid({ minW: 0,
         cols: [{ w: 60, sticky: true }, { w: 280, sticky: true }, ...metaDefs, ...qs.map(() => ({ w: 76, align: 'right' }))],
-        head: ['ID', 'Проект', ...metaHead, ...qs.map(([l]) => l)],
+        head: ['ID', T('Проект'), ...metaHead, ...qs.map(([l]) => l)],
         totals: [{ cells: [...lbl('TOTAL-SALES'), ...qc(qs.map(([, s]) => sum(tS, s)))], bg: ACC.soft, bold: true }, { cells: [...lbl('TOTAL-CPO'), ...qc(qs.map(([, s]) => wcpo(s)), true, true)], bg: ACC.soft, bold: true }],
         rows })}
     </>
