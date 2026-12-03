@@ -4,6 +4,13 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Сменить владельца": "Change owner",
+"сменить": "change",
+"Владелец проекта": "Project owner",
+"Отметь одного или нескольких человек. Напоминания об отчёте придут всем отмеченным. Первый отмеченный — главный: на него можно передать незавершённые этапы.": "Pick one or more people. Report reminders go to everyone selected. The first one is the lead: unfinished steps can be handed over to them.",
+"Найти человека": "Find a person",
+"главный": "lead",
+"Нужен хотя бы один владелец.": "At least one owner is needed.",
 "Найти задачу": "Find a task",
 "Включи задачи и подзадачи, которые должны быть в итогах этого месяца. Проекты в ожидании по умолчанию не входят — они на вкладке «В ожидании». Изменения сохраняются сразу и видны всем.": "Turn on the tasks and subtasks that belong in this month's summary. On-hold projects are left out by default — they're under the \"On hold\" tab. Changes save instantly and are visible to everyone.",
 "Выключи проекты, которые не нужно показывать в итогах этого месяца. Изменения сохраняются сразу и видны всем.": "Turn off projects you don't want in this month's summary. Changes save instantly and are visible to everyone.",

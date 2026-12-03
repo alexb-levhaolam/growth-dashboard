@@ -3,7 +3,7 @@ import { T, L } from './i18n'
 import { supabase } from '../lib/supabase'
 import Gantt, { ganttStart } from './Gantt'
 import { SalesTab } from './ProjectSales'
-import { monday, C, PST, SST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, recentWeeks, Avatar, Pill, Dot, btn, input, label, Modal, HealthPick, PhotoAttach, Chips, saveReport } from './pmlib'
+import { isMe, monday, C, PST, SST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, recentWeeks, Avatar, Pill, Dot, btn, input, label, Modal, HealthPick, PhotoAttach, Chips, saveReport } from './pmlib'
 
 // ═══ КАРТОЧКА ПРОЕКТА: отчёты по неделям · план и этапы · детали ═══
 export default function ProjectModal({ project: p, allProjects, steps, comments, profile, ce, people, onClose, onOpen, onNewSub, reload, initialTab, sales }) {
@@ -47,7 +47,7 @@ export default function ProjectModal({ project: p, allProjects, steps, comments,
                 style={{ height: 32, border: 'none', borderRadius: 999, padding: '0 28px 0 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', backgroundColor: st[1], color: st[2], appearance: 'none', WebkitAppearance: 'none', backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23666' fill='none' stroke-width='1.5'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 11px center' }}>
                 {Object.entries(PST).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}
               </select> : <Pill cfg={st} />}
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}><Avatar name={p.owner} size={24} />{p.owner}</span>
+            <OwnerPicker p={p} isA={profile.role === 'admin'} people={people} steps={steps} upProj={upProj} reload={reload} />
             <button onClick={onClose} aria-label={T("Закрыть")} style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${C.line}`, background: '#fff', cursor: 'pointer', fontSize: 15 }}>✕</button>
           </div>
         </div>
@@ -57,7 +57,7 @@ export default function ProjectModal({ project: p, allProjects, steps, comments,
         {tab === 'reports' && <Reports p={p} fam={fam} famComments={famComments} steps={steps} profile={profile} ce={ce} reload={reload} onOpen={onOpen} />}
         {tab === 'plan' && <Plan p={p} mySteps={mySteps} subs={subs} steps={steps} comments={comments} ce={ce} onEdit={setSe} onOpen={onOpen} onNewSub={onNewSub} reload={reload} />}
         {tab === 'sales' && <SalesTab p={p} sales={sales || []} isA={profile.role === 'admin'} reload={reload} />}
-        {tab === 'info' && <Info p={p} subs={subs} ce={ce} isA={profile.role === 'admin'} people={people} upProj={upProj} onOpen={onOpen} allProjects={allProjects} comments={comments} onClose={onClose} reload={reload} />}
+        {tab === 'info' && <Info p={p} subs={subs} steps={steps} ce={ce} isA={profile.role === 'admin'} people={people} upProj={upProj} onOpen={onOpen} allProjects={allProjects} comments={comments} onClose={onClose} reload={reload} />}
       </div>
     </div>
     {se && <StepEditor init={se} people={people} onClose={() => setSe(null)} reload={reload} />}
@@ -190,7 +190,7 @@ function Plan({ p, mySteps, subs, steps, comments, ce, onEdit, onOpen, onNewSub,
 }
 
 // ─── детали ───
-function Info({ p, subs, ce, isA, people, upProj, onOpen, allProjects, comments, onClose, reload }) {
+function Info({ p, subs, steps, ce, isA, people, upProj, onOpen, allProjects, comments, onClose, reload }) {
   const hasHistory = comments.some((c) => c.project_id === p.id) || subs.length > 0 || !!p.workshop_id
   const archive = async () => { if (!confirm(L(`Убрать «${p.name}» в архив? Проект и вся его история сохранятся, вернуть можно в «Архиве проектов».`, `Archive “${p.name}”? The project and its whole history are kept; restore it in “Project archive”.`))) return
     const { error } = await supabase.from('projects').update({ archived_at: new Date().toISOString(), archive_reason: 'archived' }).eq('id', p.id); if (error) { alert(T('Ошибка: ') + error.message); return } onClose(); reload() }
@@ -201,9 +201,8 @@ function Info({ p, subs, ce, isA, people, upProj, onOpen, allProjects, comments,
     const { error } = await supabase.from('projects').update({ merged_into: p.id, archived_at: new Date().toISOString(), archive_reason: 'merged' }).eq('id', src.id); if (error) alert(T('Ошибка: ') + error.message); else reload() }
   const mergeOpts = allProjects.filter((x) => x.id !== p.id && !x.archived_at && x.parent_id !== p.id).sort((a, b) => String(a.name).localeCompare(String(b.name)))
   const [d, setD] = useState({ name: p.name, description: p.description || '', owner: p.owner, category: p.category || 'other', expected_sales: p.expected_sales ?? '', baseline: p.baseline ?? '' })
-  const dirty = d.name !== p.name || d.description !== (p.description || '') || d.owner !== p.owner || d.category !== (p.category || 'other') || String(d.expected_sales) !== String(p.expected_sales ?? '') || String(d.baseline) !== String(p.baseline ?? '')
-  const save = () => upProj({ name: d.name.trim() || p.name, description: d.description, owner: d.owner, category: d.category, expected_sales: d.expected_sales === '' ? null : +d.expected_sales, baseline: d.baseline === '' ? null : +d.baseline })
-  const ownerOpts = Array.from(new Set([...people, p.owner].filter(Boolean)))
+  const dirty = d.name !== p.name || d.description !== (p.description || '') || d.category !== (p.category || 'other') || String(d.expected_sales) !== String(p.expected_sales ?? '') || String(d.baseline) !== String(p.baseline ?? '')
+  const save = () => upProj({ name: d.name.trim() || p.name, description: d.description, category: d.category, expected_sales: d.expected_sales === '' ? null : +d.expected_sales, baseline: d.baseline === '' ? null : +d.baseline })
   return <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 28, alignItems: 'start' }}>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <label style={label}>{T('Название')}<input value={d.name} disabled={!ce} onChange={(e) => setD({ ...d, name: e.target.value })} style={input} /></label>
@@ -211,7 +210,7 @@ function Info({ p, subs, ce, isA, people, upProj, onOpen, allProjects, comments,
       {ce && <div style={{ display: 'flex', gap: 8 }}><button onClick={save} disabled={!dirty} style={{ ...btn(true), opacity: dirty ? 1 : 0.5 }}>{T('Сохранить')}</button>{dirty && <button onClick={() => setD({ name: p.name, description: p.description || '', owner: p.owner, category: p.category || 'other', expected_sales: p.expected_sales ?? '', baseline: p.baseline ?? '' })} style={btn(false)}>{T('Отменить')}</button>}</div>}
     </div>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <label style={label}>{T('Владелец')}<select value={d.owner} disabled={!ce} onChange={(e) => setD({ ...d, owner: e.target.value })} style={input}>{ownerOpts.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
+      <div style={label}>{T('Владелец')}<OwnerPicker p={p} isA={isA} people={people} steps={steps} upProj={upProj} reload={reload} wide /></div>
       <label style={label}>{T('Направление')}<select value={d.category} disabled={!ce} onChange={(e) => setD({ ...d, category: e.target.value })} style={input}>{PROJ_CATS.map((c) => <option key={c.v} value={c.v}>{c.l}</option>)}</select></label>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <label style={label}>{T('Было (до проекта)')}<input value={d.baseline} disabled={!ce} inputMode="numeric" onChange={(e) => setD({ ...d, baseline: e.target.value.replace(/\D/g, '') })} placeholder="—" style={input} /></label>
@@ -253,4 +252,54 @@ export function StepEditor({ init, people, onClose, reload }) {
     </div>
     <span style={{ fontSize: 12, color: C.ink3 }}>{days >= 1 ? L(`Длительность: ${days} дн. (${(days / 7).toFixed(1).replace('.0', '')} нед.)`, `Duration: ${days} d. (${(days / 7).toFixed(1).replace('.0', '')} wk.)`) : T('Окончание раньше начала')}</span>
   </Modal>
+}
+
+// ═══ ВЛАДЕЛЕЦ ПРОЕКТА: менять может только администратор (можно несколько человек) ═══
+// Ручная смена помечается в manual_fields, поэтому синхронизация с Workshop её не перезапишет.
+export const splitOwners = (o) => String(o || '').split(/[,;/&]| и /).map((x) => x.trim()).filter((x) => x && x !== '—')
+function OwnerPicker({ p, isA, people, steps, upProj, reload, wide }) {
+  const cur = splitOwners(p.owner)
+  const [open, setOpen] = useState(false)
+  const [sel, setSel] = useState([])
+  const [moveSteps, setMoveSteps] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [q, setQ] = useState('')
+  const canon = (x) => people.find((n) => n === x) || people.find((n) => isMe(x, n)) || x
+  const start = () => { setSel(Array.from(new Set(cur.map(canon)))); setMoveSteps(true); setQ(''); setOpen(true) }
+  const opts = Array.from(new Set([...people, ...cur.map(canon)])).sort((a, b) => a.localeCompare(b))
+  const shownOpts = opts.filter((o) => !q.trim() || o.toLowerCase().includes(q.trim().toLowerCase()))
+  const removed = cur.filter((o) => !sel.some((n) => isMe(o, n)))
+  const openSteps = steps.filter((s) => s.project_id === p.id && s.status !== 'done' && !s.hidden && s.owner && removed.some((o) => isMe(s.owner, o) || isMe(o, s.owner)))
+  const changed = sel.length > 0 && sel.join(', ') !== cur.map(canon).join(', ')
+  const save = async () => {
+    if (!sel.length) return
+    setBusy(true)
+    if (moveSteps && openSteps.length) {
+      const res = await Promise.all(openSteps.map((s) => supabase.from('project_steps').update(s.source === 'sheet' ? { owner: sel[0], manual: true } : { owner: sel[0] }).eq('id', s.id)))
+      const err = res.find((r) => r.error); if (err) { setBusy(false); alert(T('Ошибка: ') + err.error.message); return }
+    }
+    await upProj({ owner: sel.join(', ') })
+    setBusy(false); setOpen(false)
+  }
+  const face = <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, minWidth: 0 }}><span style={{ display: 'flex' }}>{(cur.length ? cur : ['—']).slice(0, 3).map((o, i) => <span key={o + i} style={{ marginLeft: i ? -6 : 0, borderRadius: '50%', boxShadow: '0 0 0 2px #fff', display: 'flex' }}><Avatar name={o} size={24} /></span>)}</span><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cur.join(', ') || '—'}</span></span>
+  return <>
+    {isA ? <button onClick={start} title={T('Сменить владельца')} style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 10px', height: wide ? 40 : 32, cursor: 'pointer', fontFamily: 'inherit', color: C.ink, maxWidth: wide ? '100%' : 280, width: wide ? '100%' : 'auto', justifyContent: 'space-between' }}>{face}<span style={{ fontSize: 11, color: C.ink3, flexShrink: 0 }}>{T('сменить')}</span></button> : face}
+    {open && <Modal title={T('Владелец проекта')} sub={p.id + ' · ' + p.name} width={480} onClose={() => !busy && setOpen(false)}
+      footer={<><button onClick={() => setOpen(false)} disabled={busy} style={btn(false)}>{T('Отменить')}</button><button onClick={save} disabled={busy || !changed} style={{ ...btn(true), opacity: busy || !changed ? 0.5 : 1 }}>{busy ? T('Сохраняю…') : T('Сохранить')}</button></>}>
+      <span style={{ fontSize: 13, color: C.ink3, lineHeight: 1.45 }}>{T('Отметь одного или нескольких человек. Напоминания об отчёте придут всем отмеченным. Первый отмеченный — главный: на него можно передать незавершённые этапы.')}</span>
+      {opts.length > 8 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('Найти человека')} style={input} />}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 320, overflow: 'auto' }}>
+        {shownOpts.map((o) => { const on = sel.includes(o); const n = sel.indexOf(o)
+          return <button key={o} onClick={() => setSel(on ? sel.filter((x) => x !== o) : [...sel, o])} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 10, border: 'none', background: on ? C.soft : 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, color: C.ink, textAlign: 'left' }}>
+            <span style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${on ? C.dark : '#C9CED6'}`, background: on ? C.dark : '#fff', color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{on ? '✓' : ''}</span>
+            <Avatar name={o} size={24} /><span style={{ flex: 1 }}>{o}</span>{n === 0 && sel.length > 1 && <span style={{ fontSize: 11, color: C.ink3 }}>{T('главный')}</span>}{cur.some((c) => isMe(c, o)) && <span style={{ fontSize: 11, color: C.ink4 }}>{T('сейчас')}</span>}
+          </button> })}
+      </div>
+      {openSteps.length > 0 && sel.length > 0 && <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13, color: C.ink2, cursor: 'pointer', background: '#F9FAFB', borderRadius: 10, padding: '10px 12px' }}>
+        <input type="checkbox" checked={moveSteps} onChange={(e) => setMoveSteps(e.target.checked)} style={{ marginTop: 2 }} />
+        <span>{L(`Передать ${sel[0]} незавершённые этапы (${openSteps.length}), где исполнитель — ${removed.join(', ')}`, `Also hand over unfinished steps (${openSteps.length}) owned by ${removed.join(', ')} to ${sel[0]}`)}</span>
+      </label>}
+      {!sel.length && <span style={{ fontSize: 13, color: '#B42318' }}>{T('Нужен хотя бы один владелец.')}</span>}
+    </Modal>}
+  </>
 }
