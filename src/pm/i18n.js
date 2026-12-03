@@ -4,6 +4,14 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Активные на неделе": "Active this week",
+"Видно только администратору": "Visible to admins only",
+"Включи задачи и подзадачи, которые должны быть в отчёте этой недели. Изменения сохраняются сразу и видны всем.": "Turn on the tasks and subtasks that should appear in this week's report. Changes save instantly and are visible to everyone.",
+"Все задачи": "All tasks",
+"Все отчёты на месте, рисков нет.": "All reports are in, no risks.",
+"видно только администратору": "visible to admins only",
+"включить все": "turn all on",
+"выключить все": "turn all off",
 "Архивный месяц: задачи и описания показаны так, как были в отчёте. Прогресс по задачам для этого периода не считается.": "Archived month: tasks and descriptions are shown as they were in the report. Task progress isn't tracked for this period.",
 "Открыть проект": "Open project",
 "Закрыть": "Close",
