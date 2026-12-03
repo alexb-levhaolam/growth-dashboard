@@ -125,7 +125,7 @@ export default function WeekProjects({ rep, projects, steps, comments, isA, up, 
           <span style={{ fontSize: 13, color: C.ink3 }}>{T('Неделя')} {weekLabel(ws)}</span>
           <span style={{ fontSize: 12, color: C.ink4, lineHeight: 1.45 }}>{T('Включи задачи и подзадачи, которые должны быть в отчёте этой недели. Изменения сохраняются сразу и видны всем.')}</span>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('Поиск: название, ID, владелец')} style={{ flex: '1 1 180px', height: 34, border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 10px', fontSize: 13, fontFamily: 'inherit', minWidth: 0 }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('Найти задачу')} style={{ flex: '1 1 180px', height: 34, border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 10px', fontSize: 13, fontFamily: 'inherit', minWidth: 0 }} />
             <div style={{ display: 'flex', border: `1px solid ${C.line}`, borderRadius: 10, overflow: 'hidden' }}>
               {[['week', T('Активные на неделе')], ['all', T('Все задачи')]].map(([v, l]) => <button key={v} onClick={() => setScope(v)} style={{ height: 32, padding: '0 10px', border: 'none', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', background: scope === v ? C.dark : '#fff', color: scope === v ? '#fff' : C.ink2 }}>{l}</button>)}
             </div>

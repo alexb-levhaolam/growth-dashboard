@@ -4,6 +4,14 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Найти задачу": "Find a task",
+"Включи задачи и подзадачи, которые должны быть в итогах этого месяца. Проекты в ожидании по умолчанию не входят — они на вкладке «В ожидании». Изменения сохраняются сразу и видны всем.": "Turn on the tasks and subtasks that belong in this month's summary. On-hold projects are left out by default — they're under the \"On hold\" tab. Changes save instantly and are visible to everyone.",
+"Выключи проекты, которые не нужно показывать в итогах этого месяца. Изменения сохраняются сразу и видны всем.": "Turn off projects you don't want in this month's summary. Changes save instantly and are visible to everyone.",
+"+ в отчёт": "+ add to report",
+"Активные в месяце": "Active this month",
+"Проектов в ожидании нет": "No projects on hold",
+"Проекты в ожидании не входят в итоги месяца. Нажми «в отчёт», чтобы добавить.": "On-hold projects aren't in the monthly summary. Click \"add to report\" to include one.",
+"В ожидании": "On hold",
 "Активные на неделе": "Active this week",
 "Видно только администратору": "Visible to admins only",
 "Включи задачи и подзадачи, которые должны быть в отчёте этой недели. Изменения сохраняются сразу и видны всем.": "Turn on the tasks and subtasks that should appear in this week's report. Changes save instantly and are visible to everyone.",
