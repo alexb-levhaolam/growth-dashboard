@@ -36,6 +36,29 @@ export default async function handler(req, res) {
 
     const pn = s => { if (!s) return 0; const n = Number(String(s).replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; }; // любые пробелы, $, запятые-разделители тысяч
 
+    // Колонки ищем по названиям из 1-й строки листа (Sheet1), а не по номерам: в листе добавляют новые колонки
+    // (так, в ноябре 2026 вставили Awareness_Indirect_Sales — номера после неё сдвинулись на 1 и месяц «сошёл с ума»).
+    // В скобках — запасной номер колонки на случай, если название не найдено.
+    const hdr = rows.find(r => r && String(r[0]).trim() === 'Date' && r.some(c => String(c).trim() === 'MetaAds_Spent')) || [];
+    const col = (name, fb) => { const i = hdr.findIndex(c => String(c).trim() === name); return i >= 0 ? i : fb; };
+    const X = {
+      metaSp: col('MetaAds_Spent', 1), metaSa: col('MetaAds_Sales', 2),
+      gBrandSp: col('Google_Brand_Spent', 22), gBrandSa: col('Google_Brand_Sales', 23),
+      gSearchSp: col('Search_Spent', 25), gSearchSa: col('Search_Sales', 26),
+      gDemandSp: col('Google_DemandGen_Spent', 28), gDemandSa: col('Google_DemandGen_Sales', 29),
+      i365Sp: col('Google_Awareness_Spent', 31), i365Sa: col('Google_Awareness_Sales', 32),
+      bingSp: col('Bing_Brand_Spent', 35), bingSa: col('Bing_Brand_Sales', 36),
+      ttSp: col('TikTok_Spent', 38), ttSa: col('TikTok_Sales', 39),
+      rdSp: col('Reddit_Spent', 41), rdSa: col('Reddit_Sales', 42),
+      pinSp: col('Pinterest_Spent', 44), pinSa: col('Pinterest_Sales', 45),
+      rumSp: col('Rumble_Spent', 47), rumSa: col('Rumble_Sales', 48),
+      tabSp: col('Taboola_Spent', 50), tabSa: col('Taboola_Sales', 51),
+      email: [col('Cold_base', 53), col('Reactivation_base', 54), col('Welcome_flow', 55), col('Abandoned_flow', 56)],
+      smm: col('Social_Sales', 58), seo: col('SEO_Sales', 59), direct: col('Direct_Sales', 61),
+      total: col('Admin_Sales', 62), // в листе общие продажи за день называются Admin_Sales
+      disc: col('Discount_Spent', 64), totalSpent: col('Total_Spent', 65), discIvan: col('Discount_Spent_Ivan', 71),
+    };
+
     // Колонки как во вкладке «October 2026» (LH Daily), которая берёт данные с листа API:
     // Meta = B/C (MetaAds Direct Sales). Google = Brand W/X + Search Z/AA + Demand Gen AC/AD + Bing Brand AI/AJ.
     // Awareness (Israel 365) = AF/AG — не входит в CPO Ads. SMM = BF (Social_Sales). Total = BJ, Total_Spent = BM.
@@ -89,21 +112,21 @@ export default async function handler(req, res) {
       if (firstMatchRow === -1) firstMatchRow = ri;
       else if (firstMatchRow - ri > 200) continue; // >200 rows away = different year
 
-      const tot = pn(r[61]);
+      const tot = pn(r[X.total]);
 
-      const meta_sp=pn(r[1]), meta_sa=pn(r[2]);
-      const g_sp=pn(r[22])+pn(r[25])+pn(r[28])+pn(r[34]);
-      const g_sa=pn(r[23])+pn(r[26])+pn(r[29])+pn(r[35]);
-      const i365_sp=pn(r[31]), i365_sa=pn(r[32]);
-      const tt_sp=pn(r[37]), tt_sa=pn(r[38]);
-      const rd_sp=pn(r[40]), rd_sa=pn(r[41]);
-      const pin_sp=pn(r[43]), pin_sa=pn(r[44]);
-      const rum_sp=pn(r[46]), rum_sa=pn(r[47]);
-      const tab_sp=pn(r[49]), tab_sa=pn(r[50]);
-      const email_sa=pn(r[52])+pn(r[53])+pn(r[54])+pn(r[55]);
-      const smm_sa=pn(r[57]);
-      const seo_sa=pn(r[58]);
-      const dir_sa=pn(r[60]);
+      const meta_sp=pn(r[X.metaSp]), meta_sa=pn(r[X.metaSa]);
+      const g_sp=pn(r[X.gBrandSp])+pn(r[X.gSearchSp])+pn(r[X.gDemandSp])+pn(r[X.bingSp]);
+      const g_sa=pn(r[X.gBrandSa])+pn(r[X.gSearchSa])+pn(r[X.gDemandSa])+pn(r[X.bingSa]);
+      const i365_sp=pn(r[X.i365Sp]), i365_sa=pn(r[X.i365Sa]);
+      const tt_sp=pn(r[X.ttSp]), tt_sa=pn(r[X.ttSa]);
+      const rd_sp=pn(r[X.rdSp]), rd_sa=pn(r[X.rdSa]);
+      const pin_sp=pn(r[X.pinSp]), pin_sa=pn(r[X.pinSa]);
+      const rum_sp=pn(r[X.rumSp]), rum_sa=pn(r[X.rumSa]);
+      const tab_sp=pn(r[X.tabSp]), tab_sa=pn(r[X.tabSa]);
+      const email_sa=X.email.reduce((s, i) => s + pn(r[i]), 0);
+      const smm_sa=pn(r[X.smm]);
+      const seo_sa=pn(r[X.seo]);
+      const dir_sa=pn(r[X.direct]);
 
       channels.Meta.spent+=meta_sp; channels.Meta.sales+=meta_sa;
       channels.Google.spent+=g_sp; channels.Google.sales+=g_sa;
@@ -120,9 +143,9 @@ export default async function handler(req, res) {
       totalSales+=tot;
 
       // Discounts
-      const discBL = pn(r[63]); // Discount_Spent
-      const discBS = pn(r[70]); // Discount_Spent_Ivan
-      const totalSpentBM = pn(r[64]); // Total_Spent (BM)
+      const discBL = pn(r[X.disc]); // Discount_Spent
+      const discBS = pn(r[X.discIvan]); // Discount_Spent_Ivan
+      const totalSpentBM = pn(r[X.totalSpent]); // Total_Spent (BM)
 
       const dn=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
       const dayCh={Meta:meta_sa,Google:g_sa,'Israel 365':i365_sa,Email:email_sa,SMM:smm_sa,SEO:seo_sa,Direct:dir_sa,TikTok:tt_sa,Taboola:tab_sa};

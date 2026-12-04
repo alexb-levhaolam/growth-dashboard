@@ -34,6 +34,29 @@ export default async function handler(req, res) {
 
     const pn = s => { if (!s) return 0; const n = Number(String(s).replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; }; // любые пробелы, $, запятые-разделители тысяч
 
+    // Колонки ищем по названиям из 1-й строки листа (Sheet1), а не по номерам: в листе добавляют новые колонки
+    // (так, в ноябре 2026 вставили Awareness_Indirect_Sales — номера после неё сдвинулись на 1 и месяц «сошёл с ума»).
+    // В скобках — запасной номер колонки на случай, если название не найдено.
+    const hdr = rows.find(r => r && String(r[0]).trim() === 'Date' && r.some(c => String(c).trim() === 'MetaAds_Spent')) || [];
+    const col = (name, fb) => { const i = hdr.findIndex(c => String(c).trim() === name); return i >= 0 ? i : fb; };
+    const X = {
+      metaSp: col('MetaAds_Spent', 1), metaSa: col('MetaAds_Sales', 2),
+      gBrandSp: col('Google_Brand_Spent', 22), gBrandSa: col('Google_Brand_Sales', 23),
+      gSearchSp: col('Search_Spent', 25), gSearchSa: col('Search_Sales', 26),
+      gDemandSp: col('Google_DemandGen_Spent', 28), gDemandSa: col('Google_DemandGen_Sales', 29),
+      i365Sp: col('Google_Awareness_Spent', 31), i365Sa: col('Google_Awareness_Sales', 32),
+      bingSp: col('Bing_Brand_Spent', 35), bingSa: col('Bing_Brand_Sales', 36),
+      ttSp: col('TikTok_Spent', 38), ttSa: col('TikTok_Sales', 39),
+      rdSp: col('Reddit_Spent', 41), rdSa: col('Reddit_Sales', 42),
+      pinSp: col('Pinterest_Spent', 44), pinSa: col('Pinterest_Sales', 45),
+      rumSp: col('Rumble_Spent', 47), rumSa: col('Rumble_Sales', 48),
+      tabSp: col('Taboola_Spent', 50), tabSa: col('Taboola_Sales', 51),
+      email: [col('Cold_base', 53), col('Reactivation_base', 54), col('Welcome_flow', 55), col('Abandoned_flow', 56)],
+      smm: col('Social_Sales', 58), seo: col('SEO_Sales', 59), direct: col('Direct_Sales', 61),
+      total: col('Admin_Sales', 62), // в листе общие продажи за день называются Admin_Sales
+      disc: col('Discount_Spent', 64), totalSpent: col('Total_Spent', 65), discIvan: col('Discount_Spent_Ivan', 71),
+    };
+
     // Колонки как во вкладке «October 2026» (LH Daily), которая берёт данные с листа API:
     // Meta = B/C (MetaAds Direct Sales). Google = Brand W/X + Search Z/AA + Demand Gen AC/AD + Bing Brand AI/AJ.
     // Awareness (Israel 365) = AF/AG — не входит в CPO Ads. SMM = BF (Social_Sales). Total = BJ, Total_Spent = BM.
@@ -67,29 +90,29 @@ export default async function handler(req, res) {
       if (firstMatchRow === -1) firstMatchRow = ri;
       else if (firstMatchRow - ri > 200) continue;
 
-      const tot = pn(r[61]);
-      if (tot === 0 && pn(r[2]) === 0) continue;
+      const tot = pn(r[X.total]);
+      if (tot === 0 && pn(r[X.metaSa]) === 0) continue;
 
       daysWithData++;
-      if (debug) debugRows.push({ date: dateKey, row: ri, metaSpent_B: r[1], metaSales_C: r[2], i365Spent_AF: r[31], totalSales_BJ: r[61], totalSpent_BM: r[64] });
+      if (debug) debugRows.push({ date: dateKey, row: ri, metaSpent_B: r[X.metaSp], metaSales_C: r[X.metaSa], i365Spent_AF: r[X.i365Sp], totalSales_BJ: r[X.total], totalSpent_BM: r[X.totalSpent] });
       totalSales += tot;
-      discountsBL += pn(r[63]);
-      discountsBS += pn(r[70]);
-      totalSpentBM += pn(r[64]);
+      discountsBL += pn(r[X.disc]);
+      discountsBS += pn(r[X.discIvan]);
+      totalSpentBM += pn(r[X.totalSpent]);
 
       const chData = {
-        Meta: { sp: pn(r[1]), sa: pn(r[2]) },
-        Google: { sp: pn(r[22])+pn(r[25])+pn(r[28])+pn(r[34]), sa: pn(r[23])+pn(r[26])+pn(r[29])+pn(r[35]) },
-        'Israel 365': { sp: pn(r[31]), sa: pn(r[32]) },
-        TikTok: { sp: pn(r[37]), sa: pn(r[38]) },
-        Reddit: { sp: pn(r[40]), sa: pn(r[41]) },
-        Pinterest: { sp: pn(r[43]), sa: pn(r[44]) },
-        Rumble: { sp: pn(r[46]), sa: pn(r[47]) },
-        Taboola: { sp: pn(r[49]), sa: pn(r[50]) },
-        Email: { sp: 0, sa: pn(r[52])+pn(r[53])+pn(r[54])+pn(r[55]) },
-        SMM: { sp: 0, sa: pn(r[57]) },
-        SEO: { sp: 0, sa: pn(r[58]) },
-        Direct: { sp: 0, sa: pn(r[60]) },
+        Meta: { sp: pn(r[X.metaSp]), sa: pn(r[X.metaSa]) },
+        Google: { sp: pn(r[X.gBrandSp])+pn(r[X.gSearchSp])+pn(r[X.gDemandSp])+pn(r[X.bingSp]), sa: pn(r[X.gBrandSa])+pn(r[X.gSearchSa])+pn(r[X.gDemandSa])+pn(r[X.bingSa]) },
+        'Israel 365': { sp: pn(r[X.i365Sp]), sa: pn(r[X.i365Sa]) },
+        TikTok: { sp: pn(r[X.ttSp]), sa: pn(r[X.ttSa]) },
+        Reddit: { sp: pn(r[X.rdSp]), sa: pn(r[X.rdSa]) },
+        Pinterest: { sp: pn(r[X.pinSp]), sa: pn(r[X.pinSa]) },
+        Rumble: { sp: pn(r[X.rumSp]), sa: pn(r[X.rumSa]) },
+        Taboola: { sp: pn(r[X.tabSp]), sa: pn(r[X.tabSa]) },
+        Email: { sp: 0, sa: X.email.reduce((s, i) => s + pn(r[i]), 0) },
+        SMM: { sp: 0, sa: pn(r[X.smm]) },
+        SEO: { sp: 0, sa: pn(r[X.seo]) },
+        Direct: { sp: 0, sa: pn(r[X.direct]) },
       };
       for (const [name, v] of Object.entries(chData)) {
         if (!channels[name]) channels[name] = { sales: 0, spent: 0 };
