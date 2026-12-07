@@ -35,7 +35,7 @@ export function SalesTab({ p, sales, isA, reload }) {
 }
 
 // таблица «Продажи проектов за месяц» в месячном отчёте
-export function MonthSalesTable({ projects, sales, month, isA, reload, onOpen }) {
+export function MonthSalesTable({ projects, sales, month, isA, reload, onOpen, onTune }) {
   const [busy, setBusy] = useState('')
   const rows = projects.map((p) => { const v = salesOf(sales, p.id, month); const base = p.baseline ?? null, exp = p.expected_sales ?? null; const delta = v != null && base != null ? v - base : null; const goal = base != null && exp != null ? base + exp : null; const done = delta != null && exp ? Math.max(0, Math.min(100, Math.round(delta / exp * 100))) : null; return { p, v, base, exp, delta, goal, done } })
   const entered = rows.filter((r) => r.v != null)
@@ -43,9 +43,10 @@ export function MonthSalesTable({ projects, sales, month, isA, reload, onOpen })
   const cols = 'minmax(220px, 2fr) 90px 110px 100px 90px 170px'
   const th = { fontSize: 11, fontWeight: 600, color: C.ink4, textTransform: 'uppercase', letterSpacing: '.04em' }
   return <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${C.line}`, overflow: 'hidden', marginBottom: 22 }}>
-    <div style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', borderBottom: `1px solid ${C.line}` }}>
+    <div style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderBottom: `1px solid ${C.line}` }}>
       <span style={{ fontSize: 16, fontWeight: 600 }}>{T('Продажи проектов за месяц')}</span>
-      <span style={{ fontSize: 13, color: C.ink3 }}>{T('внесено по')} {entered.length} {T('из')} {rows.length} · {T('продажи')} <b style={{ color: C.ink }}>{sum('v')}</b>{entered.length > 0 && <> · {T('к «было»')} <b style={{ color: sum('delta') >= 0 ? '#2C6B21' : '#B42318' }}>{sum('delta') > 0 ? '+' : ''}{sum('delta')}</b></>}</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><span style={{ fontSize: 13, color: C.ink3 }}>{T('внесено по')} {entered.length} {T('из')} {rows.length} · {T('продажи')} <b style={{ color: C.ink }}>{sum('v')}</b>{entered.length > 0 && <> · {T('к «было»')} <b style={{ color: sum('delta') >= 0 ? '#2C6B21' : '#B42318' }}>{sum('delta') > 0 ? '+' : ''}{sum('delta')}</b></>}</span>
+        {onTune && <button onClick={onTune} style={{ height: 32, padding: '0 12px', borderRadius: 10, border: `1px solid ${C.line}`, background: '#fff', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: C.ink }}>⚙ {T('Настроить')}</button>}</span>
     </div>
     <div style={{ overflowX: 'auto' }}><div style={{ minWidth: 820 }}>
       <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, padding: '10px 20px', borderBottom: `1px solid ${C.line}` }}><span style={th}>{T('Проект')}</span><span style={{ ...th, textAlign: 'right' }}>{T('Было')}</span><span style={{ ...th, textAlign: 'right' }}>{T('Продажи')}</span><span style={{ ...th, textAlign: 'right' }}>{T('Изменение')}</span><span style={{ ...th, textAlign: 'right' }}>{T('Цель')}</span><span style={th}>{T('Выполнение цели')}</span></div>
@@ -60,6 +61,7 @@ export function MonthSalesTable({ projects, sales, month, isA, reload, onOpen })
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1, height: 6, background: '#ECEEF1', borderRadius: 4, overflow: 'hidden' }}><span style={{ display: 'block', height: 6, width: (done || 0) + '%', background: '#6DBB5A', borderRadius: 4 }} /></span><span style={{ fontSize: 12, color: C.ink3, width: 36, textAlign: 'right' }}>{done == null ? '—' : done + '%'}</span></span>
       </div>)}
     </div></div>
+    {!rows.length && <div style={{ padding: '16px 20px', fontSize: 13, color: C.ink4 }}>{T('Проекты для таблицы не выбраны.')}</div>}
     {!isA && <div style={{ padding: '10px 20px', fontSize: 12, color: C.ink4 }}>{T('Продажи вносят администраторы')}</div>}
   </div>
 }

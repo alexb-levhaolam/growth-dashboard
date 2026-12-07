@@ -4,6 +4,11 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Продажи проектов: что показывать": "Project sales: what to show",
+"Выбери проекты и подзадачи для таблицы продаж этого месяца. Выбор не влияет на карточки проектов выше. Изменения сохраняются сразу и видны всем.": "Pick the projects and subtasks for this month's sales table. This doesn't affect the project cards above. Changes save instantly and are visible to everyone.",
+"сбросить: как в итогах месяца": "reset: same as monthly summary",
+"Проекты для таблицы не выбраны.": "No projects selected for this table.",
+"Настроить": "Configure",
 "Сменить владельца": "Change owner",
 "сменить": "change",
 "Владелец проекта": "Project owner",

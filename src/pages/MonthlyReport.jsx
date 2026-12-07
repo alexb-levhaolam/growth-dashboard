@@ -6,7 +6,7 @@ import TunePanel from '../pm/TunePanel'
 import { MonthSalesTable } from '../pm/ProjectSales'
 import { HEALTH, DIR_COLORS, isMe, weekLabel, Modal, btn as pbtn } from '../pm/pmlib'
 
-function MonthlyReport({reports,projects,comments,mPlans,setMPlans,ce,reload,projSales,isA,onOpen}){const[tune,setTune]=useState(false);const[tq,setTq]=useState('');const[tscope,setTscope]=useState('month');const[detail,setDetail]=useState(null);const fdm=(d)=>{if(!d)return'';const p=String(d).split('-');return p.length===3?`${p[2]}.${p[1]}.${p[0].slice(2)}`:d};
+function MonthlyReport({reports,projects,comments,mPlans,setMPlans,ce,reload,projSales,isA,onOpen}){const[tune,setTune]=useState(false);const[salesTune,setSalesTune]=useState(false);const[sq,setSq]=useState('');const[tq,setTq]=useState('');const[tscope,setTscope]=useState('month');const[detail,setDetail]=useState(null);const fdm=(d)=>{if(!d)return'';const p=String(d).split('-');return p.length===3?`${p[2]}.${p[1]}.${p[0].slice(2)}`:d};
   const[year,setYear]=useState(2026);const[month,setMonth]=useState(null);const[compare,setCompare]=useState(null)
   const[mData,setMData]=useState({});const[loading,setLoading]=useState(false);const[churnCmp,setChurnCmp]=useState(null);const[expandedWeekly,setExpandedWeekly]=useState({});const[metricsCmp,setMetricsCmp]=useState(null);const[localStatus,setLocalStatus]=useState(null);const[catFilter,setCatFilter]=useState(()=>{try{return localStorage.getItem('lh_monthly_cat')||'all'}catch(e){return'all'}})
   const months=[T('Январь'),T('Февраль'),T('Март'),T('Апрель'),T('Май'),T('Июнь'),T('Июль'),T('Август'),T('Сентябрь'),T('Октябрь'),T('Ноябрь'),T('Декабрь')]
@@ -137,7 +137,24 @@ function MonthlyReport({reports,projects,comments,mPlans,setMPlans,ce,reload,pro
     </div>
 
     {/* ═══ 5. KEY PROJECTS — add/remove + structured ═══ */}
-    {!frozen&&<MonthSalesTable projects={keyProjects.filter(p=>isShownM(p))} sales={projSales||[]} month={sel.key} isA={isA} reload={reload} onOpen={(id)=>setDetail(id)}/>}
+    {!frozen&&(()=>{
+      // таблица продаж настраивается отдельно от карточек: monthly_plans.sales_projects (пусто = те же проекты, что в итогах месяца)
+      const salesSel=Array.isArray(plan?.sales_projects)?plan.sales_projects:null
+      const defIds=keyProjects.filter(p=>isShownM(p)).map(p=>p.id)
+      const curIds=salesSel??defIds
+      const byOrder=(a,b)=>sortBase(a)-sortBase(b)||String(a.parent_id||a.id).localeCompare(String(b.parent_id||b.id))||(a.parent_id?1:0)-(b.parent_id?1:0)||String(a.id).localeCompare(String(b.id))
+      const list=projects.filter(p=>curIds.includes(p.id)).sort(byOrder)
+      const toggle=(ids,on)=>{const base=curIds.filter(x=>!ids.includes(x));saveText('sales_projects',on?[...base,...ids]:base)}
+      const qq=sq.trim().toLowerCase();const match=p=>!qq||[p.name,p.id,p.owner].some(v=>String(v||'').toLowerCase().includes(qq))
+      const pool=projects.filter(p=>!p.archived_at||curIds.includes(p.id))
+      const groups=salesTune?PROJ_CATS.map(cat=>{const items=[];pool.filter(p=>dirOfP(p)===cat.v&&(!p.parent_id||!pool.some(x=>x.id===p.parent_id))).sort(byOrder).forEach(p=>{const subs=pool.filter(x=>x.parent_id===p.id&&match(x)).sort(byOrder);const it=(x,sub)=>{const ps=PROJ_ST[x.status]||PROJ_ST.wait;const v=(projSales||[]).find(r=>r.project_id===x.id&&String(r.month).slice(0,7)===sel.key);return{id:x.id,name:x.name,sub,on:curIds.includes(x.id),meta:x.id+' · '+(x.owner||'—')+(x.baseline!=null||x.expected_sales!=null?L(' · есть цель',' · has goal'):'')+(v?L(` · продажи ${v.sales}`,` · sales ${v.sales}`):''),badge:[ps.l,ps.bg,ps.tx]}};if(match(p)||subs.length)items.push(it(p,false));subs.forEach(x=>items.push(it(x,true)))});return{key:cat.v,label:cat.l,color:DIR_COLORS[cat.v],items}}):[]
+      return<>
+        <MonthSalesTable projects={list} sales={projSales||[]} month={sel.key} isA={isA} reload={reload} onOpen={(id)=>setDetail(id)} onTune={isA?()=>{setSq('');setSalesTune(true)}:null}/>
+        {salesTune&&<TunePanel title={T('Продажи проектов: что показывать')} period={sel.label||sel.key} hint={T('Выбери проекты и подзадачи для таблицы продаж этого месяца. Выбор не влияет на карточки проектов выше. Изменения сохраняются сразу и видны всем.')}
+          toolbar={<input value={sq} onChange={e=>setSq(e.target.value)} placeholder={T('Найти задачу')} style={{height:34,border:`1px solid ${S.ln}`,borderRadius:10,padding:'0 10px',fontSize:13,fontFamily:'inherit'}}/>}
+          groups={groups} onClose={()=>setSalesTune(false)} onToggle={id=>toggle([id],!curIds.includes(id))} onSetMany={(ids,hide)=>toggle(ids,!hide)}
+          footer={<span style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>{L(`в таблице: ${curIds.length}`,`in table: ${curIds.length}`)}{salesSel&&<button onClick={()=>saveText('sales_projects',null)} style={{background:'none',border:'none',padding:0,fontSize:12,color:'#2D63C8',cursor:'pointer',fontFamily:'inherit'}}>{T('сбросить: как в итогах месяца')}</button>}</span>}/>}
+      </>})()}
     {frozen&&<div style={{background:'#F7F8F9',borderRadius:12,padding:'12px 16px',fontSize:13,color:S.i3,marginBottom:16}}>{T('Архивный месяц: задачи и описания показаны так, как были в отчёте. Прогресс по задачам для этого периода не считается.')}</div>}
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:12}}>
       <span style={{fontSize:12,fontWeight:600,color:S.i3,letterSpacing:'.07em',textTransform:'uppercase',whiteSpace:'nowrap'}}>{T('Проекты · месячный итог')}</span>
