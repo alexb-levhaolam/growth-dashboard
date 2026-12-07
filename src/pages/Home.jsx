@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { monthPlan } from '../lib/plan'
 import { T, L } from '../pm/i18n'
 import { S, PROJ_ST, Linkify, ACC } from '../lib/ui'
 import { needsReport, HEALTH, iso, lastWeekStart, weekLabel, overlapsWeek, mineOf, isMe } from '../pm/pmlib'
@@ -34,11 +35,10 @@ export default function Home({ profile, rep, projects, comments, mPlans, navTo, 
   const sales = md?.totalSales
   const cpoAds = md?.paidSales > 0 ? md.adSpend / md.paidSales : null
   const cpoTotal = md?.totalSales > 0 ? (md.totalSpentBM || 0) / md.totalSales : null
-  const cps = mp?.channel_plans || {}
-  const ppS = (cps.meta?.planSales || 0) + (cps.google?.planSales || 0) + (cps.newChannels?.planSales || 0)
-  const planCpoAds = mp?.plan_cpo_ads ?? (ppS > 0 ? ((mp?.ads_budget || 0) + (mp?.services_budget || 0) + (mp?.awareness_budget || 0)) / ppS : null)
-  const planCpoTotal = mp?.plan_cpo_total ?? (mp?.total_plan > 0 ? ((mp?.ads_budget || 0) + (mp?.team_budget || 0) + (mp?.services_budget || 0) + (mp?.awareness_budget || 0)) / mp.total_plan : null)
-  const planSales = mp?.total_plan || null
+  const mpl = monthPlan(mp) // тот же план, что в недельном и месячном отчётах (из LH Daily)
+  const planCpoAds = mpl.cpoAds
+  const planCpoTotal = mpl.cpoTotal
+  const planSales = mpl.sales
   const planToDate = planSales && days ? planSales / dim * days : null
   const monthName = now.toLocaleString(L('ru-RU','en-US'), { month: 'long' })
   const delta = (fact, plan, lowerBetter) => { if (fact == null || !plan) return null; const d = Math.round((fact - plan) / plan * 100); const good = lowerBetter ? d <= 0 : d >= 0; return <span style={{ fontSize: 12, fontWeight: 600, color: good ? '#3B6402' : '#A71F00' }}>{d > 0 ? '+' : ''}{d}%</span> }
@@ -75,7 +75,7 @@ export default function Home({ profile, rep, projects, comments, mPlans, navTo, 
       {Kpi({ l: T('Продажи'), v: fmt(sales), d: delta(sales, planToDate), sub: planSales ? L(`план на сегодня ${fmt(planToDate)} · на месяц ${fmt(planSales)}`, `plan to date ${fmt(planToDate)} · for the month ${fmt(planSales)}`) : T('план месяца не задан') })}
       {Kpi({ l: 'CPO Ads', v: cpoAds != null ? '$' + fmt(cpoAds) : '—', d: delta(cpoAds, planCpoAds, true), sub: planCpoAds ? L(`план $${fmt(planCpoAds)}`, `plan $${fmt(planCpoAds)}`) : T('план не задан') })}
       {Kpi({ l: 'CPO Total', v: cpoTotal != null ? '$' + fmt(cpoTotal) : '—', d: delta(cpoTotal, planCpoTotal, true), sub: planCpoTotal ? L(`план $${fmt(planCpoTotal)}`, `plan $${fmt(planCpoTotal)}`) : T('план не задан') })}
-      {Kpi({ l: T('Бюджет'), v: md ? '$' + fmt(md.totalSpentBM) : '—', d: null, sub: mp?.plan_budget ? L(`план на месяц $${fmt(mp.plan_budget)}`, `month plan $${fmt(mp.plan_budget)}`) : T('Total_Spent из LH Daily') })}
+      {Kpi({ l: T('Бюджет'), v: md ? '$' + fmt(md.totalSpentBM) : '—', d: null, sub: mpl.budget ? L(`план на месяц $${fmt(mpl.budget)}`, `month plan $${fmt(mpl.budget)}`) : T('Total_Spent из LH Daily') })}
     </div>
     {mdErr && <div style={{ fontSize: 12, color: S.i3, margin: '-18px 0 22px' }}>{T('Не удалось получить данные месяца из LH Daily.')}</div>}
 

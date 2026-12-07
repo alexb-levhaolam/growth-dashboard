@@ -3,6 +3,7 @@ import { T, L, dayLabel } from '../pm/i18n'
 import { supabase } from '../lib/supabase'
 import { weekEnd, S, STATUS_CFG, PROJ_ST, Chip, pct, DChip, PlanChip, CpoCompare, Label, Linkify, Ed, EdNum, EList, cpoAdsOf, cpoTotalOf, ImageUpload } from '../lib/ui'
 import Plan from './Plan'
+import { monthPlan, weekPlan, weekMonthOf } from '../lib/plan'
 import WeekProjects from '../pm/WeekProjects'
 
 // ═══ OVERVIEW ═══
@@ -12,14 +13,14 @@ function Overview({rep,reports,projects,comments,ce,up,tTasks,tProgress,print,re
   const visCh=rep.visible_channels||(ch.map(c=>c.name).filter(n=>!DEFAULT_HIDDEN.includes(n)))
   const[showPaste,setShowPaste]=useState(false);const[pasteText,setPasteText]=useState('');const[expandedComm,setExpandedComm]=useState({})
   // Get monthly plan for this week's month
-  const weekMonth=rep.week_start?.slice(0,7);const mPlan=mPlans.find(p=>p.id===weekMonth)
-  const mPlanCalc=(()=>{const cps=mPlan?.channel_plans||{};const ppS=(cps.meta?.planSales||0)+(cps.google?.planSales||0)+(cps.newChannels?.planSales||0);const cA=ppS>0?Math.round(((mPlan?.ads_budget||0)+(mPlan?.services_budget||0)+(mPlan?.awareness_budget||0))/ppS):null;const cT=(mPlan?.total_plan||0)>0?Math.round(((mPlan?.ads_budget||0)+(mPlan?.team_budget||0)+(mPlan?.services_budget||0)+(mPlan?.awareness_budget||0))/mPlan.total_plan):null;const cB=(mPlan?.ads_budget||0)+(mPlan?.team_budget||0)+(mPlan?.services_budget||0)+(mPlan?.awareness_budget||0);return{cpoAds:mPlan?.plan_cpo_ads!=null?mPlan.plan_cpo_ads:cA,cpoTotal:mPlan?.plan_cpo_total!=null?mPlan.plan_cpo_total:cT,budget:mPlan?.plan_budget!=null?mPlan.plan_budget:(cB||null)}})()
+  const wPlan=weekPlan(rep,mPlans);const weekMonth=wPlan.month;const mPlan=mPlans.find(p=>p.id===weekMonth)
+  const mPlanCalc=monthPlan(mPlan)
   const cp=mPlan?.channel_plans||{};const dim=weekMonth?new Date(parseInt(weekMonth.slice(0,4)),parseInt(weekMonth.slice(5,7)),0).getDate():30
   // Weekly plan: manual override > monthly auto-calc
-  const weekPlanSales=m.planSales!=null?m.planSales:(mPlan?.total_plan?Math.round(mPlan.total_plan/dim*7):null)
+  const weekPlanSales=wPlan.sales
   // Channel plan mapper: monthlyPlanKey → channel name
-  const chPlanMap={'Meta':'meta','Google':'google','Taboola':'newChannels','TikTok':'newChannels','Reddit':'newChannels','Pinterest':'newChannels','Rumble':'newChannels'}
-  const chGroupCount={'meta':1,'google':1,'newChannels':ch.filter(c=>['Taboola','TikTok','Reddit','Pinterest','Rumble'].includes(c.name)&&(c.sales||0)>0).length||1}
+  const chPlanMap={'Meta':'meta','Google':'google','Taboola':'newChannels','TikTok':'newChannels','Reddit':'newChannels','Pinterest':'newChannels','Rumble':'newChannels','Israel 365':'awareness','Email':'email','SMM':'smm','SEO':'directSeo','Direct':'directSeo'} // awareness/email/smm/directSeo есть только в планах с декабря 2026
+  const chGroupCount={'meta':1,'google':1,'directSeo':ch.filter(c=>['SEO','Direct'].includes(c.name)).length||1,'newChannels':ch.filter(c=>['Taboola','TikTok','Reddit','Pinterest','Rumble'].includes(c.name)&&(c.sales||0)>0).length||1}
   const getChPlan=(name)=>{const pk=chPlanMap[name];if(!pk)return{};const mp=cp[pk];if(!mp)return{};const cnt=chGroupCount[pk]||1;return{planSales:Math.round((mp.planSales||0)/dim*7/cnt),planCpo:mp.planCpo||null}}
   const upM=(k,v)=>up({metrics:{...m,[k]:v==null?null:(v===''?null:Number(v))}})
   const upCh=(idx,f,v)=>{const nc=[...ch];nc[idx]={...nc[idx],[f]:f==='name'?v:(v===''?null:Number(v))};up({channels:nc})}
@@ -36,8 +37,8 @@ function Overview({rep,reports,projects,comments,ce,up,tTasks,tProgress,print,re
   const cpoAds=m.cpoAdsOverride!=null?m.cpoAdsOverride:calcCpoAds
   const cpoTotal=m.cpoTotalOverride!=null?m.cpoTotalOverride:calcCpoTotal
   // Plan from monthly — manual override always wins
-  const planCpoAds=m.planCpoAds!=null?m.planCpoAds:mPlanCalc.cpoAds
-  const planCpoTotal=m.planCpoTotal!=null?m.planCpoTotal:mPlanCalc.cpoTotal
+  const planCpoAds=wPlan.cpoAds
+  const planCpoTotal=wPlan.cpoTotal
   const ws=rep.week_start
   const getTP=(taskId)=>{const all=tProgress.filter(p=>p.task_id===taskId&&p.week_start<=ws).sort((a,b)=>b.week_start.localeCompare(a.week_start));return all[0]||null}
   // Paste daily data handler
@@ -73,10 +74,10 @@ function Overview({rep,reports,projects,comments,ce,up,tTasks,tProgress,print,re
       </div>
     </div>}
 
-    {monthData&&(()=>{const md=monthData;const calcSalesM=md.totalSales;const calcCpoAdsM=md.paidSales>0?Math.round(md.adSpend/md.paidSales):null;const calcCpoTotalM=md.totalSales>0?Math.round((md.totalSpentBM||0)/md.totalSales):null;const calcBudgetM=md.totalSpentBM||0;const cps=mPlan?.channel_plans||{};const ppSales=(cps.meta?.planSales||0)+(cps.google?.planSales||0)+(cps.newChannels?.planSales||0);const calcPCpoAds=ppSales>0?Math.round(((mPlan?.ads_budget||0)+(mPlan?.services_budget||0)+(mPlan?.awareness_budget||0))/ppSales):null;const calcPCpoTotal=(mPlan?.total_plan||0)>0?Math.round(((mPlan?.ads_budget||0)+(mPlan?.team_budget||0)+(mPlan?.services_budget||0)+(mPlan?.awareness_budget||0))/mPlan.total_plan):null;const calcPBudget=(mPlan?.ads_budget||0)+(mPlan?.team_budget||0)+(mPlan?.services_budget||0)+(mPlan?.awareness_budget||0)
+    {monthData&&(()=>{const md=monthData;const calcSalesM=md.totalSales;const calcCpoAdsM=md.paidSales>0?Math.round(md.adSpend/md.paidSales):null;const calcCpoTotalM=md.totalSales>0?Math.round((md.totalSpentBM||0)/md.totalSales):null;const calcBudgetM=md.totalSpentBM||0;const moRow=mPlans.find(p=>p.id===rep.week_start?.slice(0,7));const moPlan=monthPlan(moRow);const calcPCpoAds=moPlan.cpoAds;const calcPCpoTotal=moPlan.cpoTotal;const calcPBudget=moPlan.budget
     const mo=rep.week_start?.slice(0,7);const upMo=async(f,v)=>{if(!mo)return;await supabase.from('monthly_plans').update({[f]:v,updated_at:new Date().toISOString()}).eq('id',mo);reload()}
-    const mS=mPlan?.actual_sales!=null?mPlan.actual_sales:calcSalesM;const mCA=mPlan?.actual_cpo_ads!=null?mPlan.actual_cpo_ads:calcCpoAdsM;const mCT=mPlan?.actual_cpo_total!=null?mPlan.actual_cpo_total:calcCpoTotalM;const mB=mPlan?.actual_budget!=null?mPlan.actual_budget:calcBudgetM
-    const pS=mPlan?.total_plan;const pCA=mPlan?.plan_cpo_ads!=null?mPlan.plan_cpo_ads:calcPCpoAds;const pCT=mPlan?.plan_cpo_total!=null?mPlan.plan_cpo_total:calcPCpoTotal;const pB=mPlan?.plan_budget!=null?mPlan.plan_budget:calcPBudget
+    const mS=moRow?.actual_sales!=null?moRow.actual_sales:calcSalesM;const mCA=moRow?.actual_cpo_ads!=null?moRow.actual_cpo_ads:calcCpoAdsM;const mCT=moRow?.actual_cpo_total!=null?moRow.actual_cpo_total:calcCpoTotalM;const mB=moRow?.actual_budget!=null?moRow.actual_budget:calcBudgetM
+    const pS=moPlan.sales;const pCA=calcPCpoAds;const pCT=calcPCpoTotal;const pB=calcPBudget
     const pd=(f,p)=>p&&f?Math.round((f-p)/p*100):null
     return<div className='lh-itogi' style={{background:'linear-gradient(180deg,#0F6E5E,#0B5548)',borderRadius:14,padding:'14px 20px',marginBottom:16,color:S.gp,overflow:'hidden'}}>
       <div style={{fontSize:14,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:S.gs,marginBottom:12}}> {T('Итоги месяца ·')} {md.daysWithData} {T('дней')}</div>
@@ -107,7 +108,7 @@ function Overview({rep,reports,projects,comments,ce,up,tTasks,tProgress,print,re
           {i===0&&<><span>{T('план')} <EdNum value={weekPlanSales||m.planSales} canEdit={ce} onSave={v=>upM('planSales',v)} style={{fontSize:14,color:S.i2}}/></span></>}
           {i===1&&<><span>{T('план $')}<EdNum value={m.planCpoAds!=null?m.planCpoAds:planCpoAds} canEdit={ce} onSave={v=>upM('planCpoAds',v)} style={{fontSize:14,color:S.i2}}/></span></>}
           {i===2&&<><span>{T('план $')}<EdNum value={m.planCpoTotal!=null?m.planCpoTotal:planCpoTotal} canEdit={ce} onSave={v=>upM('planCpoTotal',v)} style={{fontSize:14,color:S.i2}}/></span></>}
-          {i===3&&<>{T('план $')}<EdNum value={m.budgetPlan!=null?m.budgetPlan:(mPlanCalc.budget?Math.round(mPlanCalc.budget/dim*7):null)} canEdit={ce} onSave={v=>upM('budgetPlan',v)} style={{fontSize:14,color:S.i2}}/></>}
+          {i===3&&<>{T('план $')}<EdNum value={m.budgetPlan!=null?m.budgetPlan:wPlan.budget} canEdit={ce} onSave={v=>upM('budgetPlan',v)} style={{fontSize:14,color:S.i2}}/></>}
         </div>
       </div>)}
     </div>
