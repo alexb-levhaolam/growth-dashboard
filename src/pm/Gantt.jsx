@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { T, L } from './i18n'
 import { supabase } from '../lib/supabase'
-import { C, SST, HEALTH, iso, parse, addDays, monday, dm, weekLabel } from './pmlib'
+import { C, SST, HEALTH, iso, parse, addDays, monday, dm, weekLabel, lastWeekStart } from './pmlib'
 
 // ═══ ГАНТ: полосы (с перетаскиванием) или клетки-недели ═══
 const MS = [T('янв'), T('фев'), T('мар'), T('апр'), T('май'), T('июн'), T('июл'), T('авг'), T('сен'), T('окт'), T('ноя'), T('дек')]
@@ -23,7 +23,8 @@ export default function Gantt({ rows, weeks = 26, start, colW = 44, labelW = 280
   const [over, setOver] = useState({}) // локальные даты во время/после перетаскивания
   const drag = useRef(null)
   const [tipEl, showTip, hideTip] = useTip()
-  const todayIdx = Math.round((monday(new Date()) - t0) / DAY / 7)
+  // в клетках выделяем неделю, за которую пишут отчёты (прошлую), на полосах — сегодняшний день
+  const todayIdx = Math.round(((mode === 'cells' ? lastWeekStart() : monday(new Date())) - t0) / DAY / 7)
   const px = colW / 7
   const X = (d) => ((parse(d) - t0) / DAY) * px
   const months = []; for (let i = 0; i < weeks; i++) { const d = addDays(t0, i * 7); const pv = i ? addDays(t0, i * 7 - 7) : null; if (!pv || pv.getMonth() !== d.getMonth()) months.push({ i, l: MS[d.getMonth()] + (d.getMonth() === 0 || i === 0 ? ' ' + d.getFullYear() : '') }) }
