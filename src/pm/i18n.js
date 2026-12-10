@@ -4,6 +4,9 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Родительская задача": "Parent task",
+"— нет, самостоятельная задача —": "— none, standalone task —",
+"У задачи есть свои подпроекты — она сама может быть только родителем.": "This task has its own subprojects, so it can only be a parent.",
 "Новый месяц": "New month",
 "+ план на": "+ plan for",
 "План продаж net": "Net sales plan",

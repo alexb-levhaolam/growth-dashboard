@@ -17,7 +17,7 @@ export default function ProjectModal({ project: p, allProjects, steps, comments,
   const st = PST[p.status] || PST.wait
 
   // поля проекта; для проектов из Workshop отмечаем ручную правку, чтобы ночная синхронизация её не перезаписала
-  const SYNCED = ['name', 'owner', 'category', 'last_update', 'expected_sales', 'status', 'baseline', 'description']
+  const SYNCED = ['name', 'owner', 'category', 'parent_id', 'last_update', 'expected_sales', 'status', 'baseline', 'description']
   const upProj = async (patch) => {
     const extra = p.workshop_id ? { manual_fields: Array.from(new Set([...(p.manual_fields || []), ...Object.keys(patch).filter((k) => SYNCED.includes(k))])) } : {}
     const { error } = await supabase.from('projects').update({ ...patch, ...extra }).eq('id', p.id)
@@ -202,7 +202,19 @@ function Info({ p, subs, steps, ce, isA, people, upProj, onOpen, allProjects, co
   const mergeOpts = allProjects.filter((x) => x.id !== p.id && !x.archived_at && x.parent_id !== p.id).sort((a, b) => String(a.name).localeCompare(String(b.name)))
   const [d, setD] = useState({ name: p.name, description: p.description || '', owner: p.owner, category: p.category || 'other', expected_sales: p.expected_sales ?? '', baseline: p.baseline ?? '' })
   const dirty = d.name !== p.name || d.description !== (p.description || '') || d.category !== (p.category || 'other') || String(d.expected_sales) !== String(p.expected_sales ?? '') || String(d.baseline) !== String(p.baseline ?? '')
-  const save = () => upProj({ name: d.name.trim() || p.name, description: d.description, category: d.category, expected_sales: d.expected_sales === '' ? null : +d.expected_sales, baseline: d.baseline === '' ? null : +d.baseline })
+  // смена направления у родителя: предлагаем перенести и подпроекты (иначе они останутся в старом направлении)
+  const moveSubs = async (cat) => {
+    const res = await Promise.all(subs.map((x) => supabase.from('projects').update({ category: cat, ...(x.workshop_id ? { manual_fields: Array.from(new Set([...(x.manual_fields || []), 'category'])) } : {}) }).eq('id', x.id)))
+    const err = res.find((r) => r.error); if (err) alert(T('Ошибка: ') + err.error.message)
+  }
+  const setParent = async (pid) => {
+    const par = allProjects.find((x) => x.id === pid)
+    if (!confirm(par ? L(`Сделать «${p.name}» подпроектом «${par.name}»?\n\nНаправление станет как у родителя. История проекта сохранится.`, `Make “${p.name}” a subproject of “${par.name}”?\n\nIts direction will match the parent. History is kept.`) : L(`Сделать «${p.name}» самостоятельной задачей (без родителя)?`, `Make “${p.name}” a standalone task (no parent)?`))) return
+    await upProj(par ? { parent_id: par.id, category: par.category || p.category } : { parent_id: null })
+  }
+  const parentOpts = allProjects.filter((x) => x.id !== p.id && !x.archived_at && !x.parent_id).sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  const save = async () => { if (subs.length && d.category !== (p.category || 'other') && confirm(L(`Перенести и подпроекты (${subs.length}) в это направление?`, `Move the subprojects (${subs.length}) to this direction too?`))) await moveSubs(d.category)
+    upProj({ name: d.name.trim() || p.name, description: d.description, category: d.category, expected_sales: d.expected_sales === '' ? null : +d.expected_sales, baseline: d.baseline === '' ? null : +d.baseline }) }
   return <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 28, alignItems: 'start' }}>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <label style={label}>{T('Название')}<input value={d.name} disabled={!ce} onChange={(e) => setD({ ...d, name: e.target.value })} style={input} /></label>
@@ -212,6 +224,8 @@ function Info({ p, subs, steps, ce, isA, people, upProj, onOpen, allProjects, co
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={label}>{T('Владелец')}<OwnerPicker p={p} isA={isA} people={people} steps={steps} upProj={upProj} reload={reload} wide /></div>
       <label style={label}>{T('Направление')}<select value={d.category} disabled={!ce} onChange={(e) => setD({ ...d, category: e.target.value })} style={input}>{PROJ_CATS.map((c) => <option key={c.v} value={c.v}>{c.l}</option>)}</select></label>
+      {isA ? <label style={label}>{T('Родительская задача')}<select value={p.parent_id || ''} disabled={subs.length > 0} onChange={(e) => setParent(e.target.value)} style={input}><option value="">{T('— нет, самостоятельная задача —')}</option>{parentOpts.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}</select>{subs.length > 0 && <span style={{ fontSize: 12, color: C.ink4, fontWeight: 400 }}>{T('У задачи есть свои подпроекты — она сама может быть только родителем.')}</span>}</label>
+        : p.parent_id && <div style={label}>{T('Родительская задача')}<span style={{ fontSize: 14, fontWeight: 400 }}>{allProjects.find((x) => x.id === p.parent_id)?.name || p.parent_id}</span></div>}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <label style={label}>{T('Было (до проекта)')}<input value={d.baseline} disabled={!ce} inputMode="numeric" onChange={(e) => setD({ ...d, baseline: e.target.value.replace(/\D/g, '') })} placeholder="—" style={input} /></label>
         <label style={label}>{T('Доп. продажи в месяц')}<input value={d.expected_sales} disabled={!ce} inputMode="numeric" onChange={(e) => setD({ ...d, expected_sales: e.target.value.replace(/\D/g, '') })} placeholder="—" style={input} /></label>
