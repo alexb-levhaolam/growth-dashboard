@@ -7,6 +7,11 @@
 import { google } from 'googleapis';
 import { createClient } from '@supabase/supabase-js';
 
+// В Workshop один человек бывает записан по-разному — в дашборде всегда одно имя (как в «Команде»)
+const OWNER_ALIASES = { 'julia antonova': 'Julia' }
+const normOwner = (v) => Array.from(new Set(String(v || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => OWNER_ALIASES[x.toLowerCase()] || x))).join(', ')
+
+
 const SHEET_ID = '1MtyFbfbESIxm8SRlDe6tRvQSwJ62-4Yaw8RfTa-dR4k';
 const TABS = ['Projects Plan', 'Timeline', 'Monthly Report', 'Dashboard'];
 const q = (name) => `'${name.replace(/'/g, "''")}'`;
@@ -46,7 +51,7 @@ const objs = (values) => { const h = (values?.[0] || []).map((x) => String(x || 
 async function runSync(tabs, sb) {
   const pv = tabs['Projects Plan'] || [], tv = tabs['Timeline'] || [], mv = tabs['Monthly Report'] || [];
   const plan = objs(pv).filter((o) => String(o.ID || '').trim()).map((o) => ({
-    id: String(o.ID).trim(), name: String(o.Project || '').trim(), brief: o.Brief, desc: o.Description, owner: String(o.Owner || '').trim(), stage: o.Stage,
+    id: String(o.ID).trim(), name: String(o.Project || '').trim(), brief: o.Brief, desc: o.Description, owner: normOwner(o.Owner), stage: o.Stage,
     exp: num(o['Expected Sales']), expTotal: num(o['Expected Sales (total)']), base: num(o.Baseline),
     parent: String(o['Parent ID'] || '').trim(), oldIds: String(o['Old ID'] || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean),
   }));
@@ -56,7 +61,7 @@ async function runSync(tabs, sb) {
   const topIds = mv.slice(1).map((r) => String(r[iId] || '').trim()).filter((id, i) => id && !/^(TOTAL|PLAN)/.test(String(mv[i + 1][iProj] || '')));
   const steps = {};
   objs(tv).forEach((o) => { const id = String(o.ID || '').trim(); const start = parseDate(o.Start), end = parseDate(o.End); if (!id || !o.Step || !start) return;
-    (steps[id] = steps[id] || []).push({ id, n: String(o['Step #'] || '').trim(), name: String(o.Step).trim(), start, end: end || start, owner: String(o.Owner || '').trim(), status: String(o.Status || '').trim(), notes: String(o.Notes || '').trim(), wk: Array.from({ length: 10 }, (_, i) => String(o['Week ' + (i + 1)] || '').trim()) }); });
+    (steps[id] = steps[id] || []).push({ id, n: String(o['Step #'] || '').trim(), name: String(o.Step).trim(), start, end: end || start, owner: normOwner(o.Owner), status: String(o.Status || '').trim(), notes: String(o.Notes || '').trim(), wk: Array.from({ length: 10 }, (_, i) => String(o['Week ' + (i + 1)] || '').trim()) }); });
 
   const { data: projects, error: pe } = await sb.from('projects').select('*');
   if (pe) throw new Error('projects: ' + pe.message);
