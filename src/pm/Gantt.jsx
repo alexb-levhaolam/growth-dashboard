@@ -26,6 +26,9 @@ export default function Gantt({ rows, weeks: weeksProp, start, colW = 44, labelW
     return Math.min(130, Math.max(26, Math.ceil((last - t0) / DAY / 7) + 1)) })()
   const [over, setOver] = useState({}) // локальные даты во время/после перетаскивания
   const drag = useRef(null)
+  // верхний ползунок прокрутки синхронизирован с основным
+  const topSc = useRef(null), mainSc = useRef(null), scLock = useRef(false)
+  const syncSc = (from, to) => { if (scLock.current) { scLock.current = false; return } if (to.current && from.current && to.current.scrollLeft !== from.current.scrollLeft) { scLock.current = true; to.current.scrollLeft = from.current.scrollLeft } }
   const [tipEl, showTip, hideTip] = useTip()
   // в клетках выделяем неделю, за которую пишут отчёты (прошлую), на полосах — сегодняшний день
   const todayIdx = Math.round(((mode === 'cells' ? lastWeekStart() : monday(new Date())) - t0) / DAY / 7)
@@ -56,7 +59,8 @@ export default function Gantt({ rows, weeks: weeksProp, start, colW = 44, labelW
 
   return <div style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: 16, overflow: 'hidden' }}>
     {tipEl}
-    <div style={{ overflowX: 'auto' }}><div style={{ minWidth: labelW + weeks * colW }}>
+    <div ref={topSc} onScroll={() => syncSc(topSc, mainSc)} style={{ overflowX: 'auto', overflowY: 'hidden', borderBottom: `1px solid ${C.line}` }}><div style={{ width: labelW + weeks * colW, height: 1 }} /></div>
+    <div ref={mainSc} onScroll={() => syncSc(mainSc, topSc)} style={{ overflowX: 'auto' }}><div style={{ minWidth: labelW + weeks * colW }}>
       <div style={{ display: 'flex', borderBottom: `1px solid ${C.line}` }}>
         <div style={{ width: labelW, flexShrink: 0, boxSizing: 'border-box', padding: '12px 16px', fontSize: 12, color: C.ink4, position: 'sticky', left: 0, background: '#fff', zIndex: 4, borderRight: `1px solid ${C.line}`, display: 'flex', alignItems: 'flex-end' }}>{headLabel}</div>
         <div style={{ flex: 1 }}>
