@@ -135,4 +135,5 @@ export const effExpected = (p) => (p ? (p.expected_sales ?? null) : null)
 export const subsExpectedSum = (p, all) => { const kids = liveSubsOf(p, all); return kids.some((k) => k.expected_sales != null) ? kids.reduce((s, k) => s + (Number(k.expected_sales) || 0), 0) : null }
 export const subsMismatch = (p, all) => { const s = subsExpectedSum(p, all); return s != null && s > 0 && s !== (Number(p.expected_sales) || 0) ? s : null }
 // прирост считаем только по проектам 2027 года (ID с префиксом P-); старые проекты в сумму не входят
-export const isGrowthProject = (p) => /^P-/.test(String(p?.id || '')) || /^P-/.test(String(p?.workshop_id || ''))
+// а также проект, в который объединили проект P-… (например, ST19 ← P-002 «Мини бокс»)
+export const isGrowthProject = (p, all) => /^P-/.test(String(p?.id || '')) || /^P-/.test(String(p?.workshop_id || '')) || (all || []).some((x) => x.merged_into === p?.id && /^P-/.test(String(x.id)))

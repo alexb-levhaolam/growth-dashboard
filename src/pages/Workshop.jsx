@@ -191,7 +191,7 @@ export default function Workshop({ ce, allProjects = [], projSales = [], onOpen 
     const iBase = mi('2026-10'); const base = TS[iBase]; const now = TS[D.lastIdx]; const nowLbl = D.months[D.lastIdx] || '—'
     const planEnd = PS[mi('2027-12')]
     const lastM = D.months[D.lastIdx]
-    const tops = liveP.filter((p) => (!p.parent_id || !liveP.some((x) => x.id === p.parent_id)) && isGrowthProject(p))
+    const tops = liveP.filter((p) => (!p.parent_id || !liveP.some((x) => x.id === p.parent_id)) && isGrowthProject(p, allProjects))
     const nowOf = (p) => { const r = projSales.find((x) => x.project_id === p.id && String(x.month).slice(0, 7) === lastM); if (r && r.sales != null) return Number(r.sales); const t = D.top.find((x) => x.id === (p.workshop_id || p.id)); return t ? (t.months[D.lastIdx] ?? null) : null }
     const mkRow = (p) => { const exp = Number(effExpected(p)) || 0; const b = p.baseline ?? null; const n = nowOf(p); const gr = b != null && n != null ? n - b : null; return { p, exp, b, n, total: (b || 0) + exp, gr, done: exp > 0 && gr != null ? Math.max(0, Math.min(100, gr / exp * 100)) : 0, mism: subsMismatch(p, liveP), manual: (p.manual_fields || []).includes('expected_sales') } }
     const baseRows = tops.map(mkRow)
