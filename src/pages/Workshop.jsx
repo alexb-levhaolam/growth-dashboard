@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, Fragment } from 'react'
 import { T, L } from '../pm/i18n'
 import { supabase } from '../lib/supabase'
-import { S, Label, chipStyle, ACC } from '../lib/ui'
+import { S, Label, chipStyle, ACC, PROJ_CATS, PROJ_ST, catOf } from '../lib/ui'
+import { effExpected, subsMismatch, isGrowthProject } from '../pm/pmlib'
 
 // ═══ WORKSHOP 2027 — зеркало таблицы Growth Workshop 2027 ═══
 const STAGES = ['Brand Awareness', 'Acquisition', 'Win-Back', 'Retention', 'Strategy']
@@ -87,7 +88,7 @@ const CSS = `
 const toggleStyle = (on) => ({ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: S.i2, cursor: 'pointer', userSelect: 'none', padding: '6px 4px' })
 const Box = ({ on }) => <span style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${on ? '#8CC63F' : '#C9CDD2'}`, background: on ? '#8CC63F' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{on && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}</span>
 
-export default function Workshop({ ce }) {
+export default function Workshop({ ce, allProjects = [], projSales = [], onOpen = () => {} }) {
   const P0 = loadPrefs()
   const [raw, setRaw] = useState(WS_MEM); const [err, setErr] = useState(''); const [loading, setLoading] = useState(!WS_MEM); const [refreshing, setRefreshing] = useState(false); const [syncInfo, setSyncInfo] = useState('')
   const [tab, setTab] = useState(['dash', 'road', 'monthly', 'quarter'].includes(P0.tab) ? P0.tab : 'dash'); const [stage, setStage] = useState(P0.stage || 'all'); const [owner, setOwner] = useState(P0.owner || 'all')
@@ -122,6 +123,14 @@ export default function Workshop({ ce }) {
   if (loading && !D) return <div style={{ ...card, color: S.i3 }}>{T('Загружаю Growth Workshop 2027…')}</div>
   if (err && !D) return <div style={{ ...card, color: '#A71F00' }}>{T('Не удалось загрузить таблицу:')} {err} <button onClick={load} style={{ ...chipStyle(false), marginLeft: 8 }}>{T('Повторить')}</button></div>
   if (!D) return null
+
+  // ---------- проекты из дашборда: прирост, baseline и продажи — главный источник (ручные правки в приоритете) ----------
+  const STAGE_OF = { brand: 'Brand Awareness', acquisition: 'Acquisition', acquisition_additional: 'Acquisition', conversion: 'Acquisition', reactivation: 'Win-Back', retention: 'Retention' }
+  const liveP = allProjects.filter((p) => !p.archived_at)
+  const byWs = {}; liveP.forEach((p) => { byWs[p.id] = p }); liveP.forEach((p) => { if (p.workshop_id && !byWs[p.workshop_id]) byWs[p.workshop_id] = p })
+  const dbOf = (id) => byWs[id] || null
+  const dbBase = (t) => { const dp = dbOf(t.id); return dp ? (dp.baseline ?? null) : t.base }
+  const dbExp = (t) => { const dp = dbOf(t.id); return dp ? effExpected(dp) : t.exp }
 
   // ---------- фильтры: направление, владелец, поиск ----------
   const inStage = (s) => stage === 'all' || stagesOf(s).includes(stage)
@@ -165,7 +174,7 @@ export default function Workshop({ ce }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Поиск: проект, ID, владелец")} aria-label={T("Поиск")} style={{ height: 36, width: 240, border: `1px solid ${S.ln}`, borderRadius: 10, padding: '0 12px', fontSize: 13, fontFamily: 'inherit', background: '#fff' }} />
         <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label={T("Владелец")} style={{ height: 36, border: `1px solid ${S.ln}`, borderRadius: 10, padding: '0 10px', fontSize: 13, background: '#fff', fontFamily: 'inherit' }}><option value="all">{T('Все владельцы')}</option>{owners.map((o) => <option key={o} value={o}>{o}</option>)}</select>
         <a href="https://docs.google.com/spreadsheets/d/1MtyFbfbESIxm8SRlDe6tRvQSwJ62-4Yaw8RfTa-dR4k/edit" target="_blank" rel="noreferrer" style={{ ...chipStyle(false), textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>{T('Таблица ↗')}</a>
-        <button onClick={() => refresh(false)} disabled={refreshing} title={T("Перечитать таблицу и обновить карточки проектов. Автоматически — каждую ночь в 00:00 по Израилю")} style={{ fontSize: 13, color: ACC.tx, background: ACC.bg, border: `1px solid ${ACC.bd}`, borderRadius: 10, padding: '7px 14px', cursor: refreshing ? 'wait' : 'pointer', fontWeight: 600, minHeight: 36 }}>{refreshing ? T('Обновляю из таблицы…') : T('Обновить из таблицы')}</button>
+        <button onClick={() => refresh(false)} disabled={refreshing} title={T("Перечитать таблицу и обновить карточки проектов. Только по кнопке, автоматически не обновляется. Ручные правки в дашборде не перезаписываются")} style={{ fontSize: 13, color: ACC.tx, background: ACC.bg, border: `1px solid ${ACC.bd}`, borderRadius: 10, padding: '7px 14px', cursor: refreshing ? 'wait' : 'pointer', fontWeight: 600, minHeight: 36 }}>{refreshing ? T('Обновляю из таблицы…') : T('Обновить из таблицы')}</button>
       </div>
     </div>
     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -181,7 +190,15 @@ export default function Workshop({ ce }) {
     const TS = D.special['TOTAL-SALES'] || []; const PS = D.special['PLAN SALES'] || []
     const iBase = mi('2026-10'); const base = TS[iBase]; const now = TS[D.lastIdx]; const nowLbl = D.months[D.lastIdx] || '—'
     const planEnd = PS[mi('2027-12')]
-    const totRow = D.pva.find((r) => /^Total/.test(r[0])) || []; const expTot = num(totRow[3]) || 0
+    const lastM = D.months[D.lastIdx]
+    const tops = liveP.filter((p) => (!p.parent_id || !liveP.some((x) => x.id === p.parent_id)) && isGrowthProject(p))
+    const nowOf = (p) => { const r = projSales.find((x) => x.project_id === p.id && String(x.month).slice(0, 7) === lastM); if (r && r.sales != null) return Number(r.sales); const t = D.top.find((x) => x.id === (p.workshop_id || p.id)); return t ? (t.months[D.lastIdx] ?? null) : null }
+    const mkRow = (p) => { const exp = Number(effExpected(p)) || 0; const b = p.baseline ?? null; const n = nowOf(p); const gr = b != null && n != null ? n - b : null; return { p, exp, b, n, total: (b || 0) + exp, gr, done: exp > 0 && gr != null ? Math.max(0, Math.min(100, gr / exp * 100)) : 0, mism: subsMismatch(p, liveP), manual: (p.manual_fields || []).includes('expected_sales') } }
+    const baseRows = tops.map(mkRow)
+    const expTot = baseRows.reduce((s2, r) => s2 + r.exp, 0)
+    const ql2 = ql; const ownerFirst = owner === 'all' ? '' : owner.split(' ')[0].toLowerCase()
+    const matchP = (p) => (!ql2 || (p.id + ' ' + (p.workshop_id || '') + ' ' + p.name + ' ' + (p.owner || '')).toLowerCase().includes(ql2)) && (!ownerFirst || String(p.owner || '').toLowerCase().includes(ownerFirst))
+    const inStageP = (p) => stage === 'all' || (STAGE_OF[catOf(p)] || 'Strategy') === stage
     const potential = base != null ? base + expTot : null
     const pct = (a, b) => (b ? Math.round(a / b * 100) : 0)
     const mLbl = (k) => { const [y, m] = String(k).split('-'); return MN[+m - 1] + ' ' + y.slice(2) }
@@ -191,10 +208,10 @@ export default function Workshop({ ce }) {
     const i0 = Math.max(0, mi('2026-01')); const iEnd = mi('2027-12'); const iStart = iBase
     const series = D.months.slice(i0, iEnd + 1).map((k, j) => { const i = i0 + j; const pot = base != null && i >= iStart ? base + (potential - base) * (i - iStart) / Math.max(1, iEnd - iStart) : null; return { k, fact: TS[i], plan: PS[i], pot } })
     const maxC = Math.max(1, ...series.map((x) => Math.max(x.fact || 0, x.plan || 0, x.pot || 0))) * 1.05
-    const dirRows = D.pva.filter((r) => !/^Total/.test(r[0]))
-    const allRows = D.top.filter((t) => inStage(t.stage) && matchTop(t.id)).map((t) => { const p = D.byId[t.id] || {}; const exp = (p.expTotal ?? p.exp ?? t.exp) || 0; const b = t.base ?? p.base; const n = t.months[D.lastIdx]; const gr = b != null && n != null ? n - b : null; return { t, exp, b, n, total: (b || 0) + exp, gr, done: exp > 0 && gr != null ? Math.max(0, Math.min(100, gr / exp * 100)) : 0 } })
-    const statuses = Array.from(new Set(D.top.map((t) => String(t.status || '').trim()).filter(Boolean)))
-    const projRows = allRows.filter((r) => (!mf.st.length || mf.st.includes(String(r.t.status || '').trim())) && (!mf.growth || (mf.growth === 'up' ? r.gr > 0 : mf.growth === 'down' ? r.gr < 0 : !r.gr)))
+    const dirRows = PROJ_CATS.map((c) => { const rs = baseRows.filter((r) => catOf(r.p) === c.v); if (!rs.length) return null; const b = rs.reduce((x, r) => x + (r.b || 0), 0), n = rs.reduce((x, r) => x + (r.n || 0), 0), e = rs.reduce((x, r) => x + r.exp, 0), g = rs.reduce((x, r) => x + (r.gr || 0), 0); return { c, cnt: rs.length, b, n, e, g, pct: e > 0 ? Math.round(g / e * 100) : null } }).filter(Boolean)
+    const allRows = baseRows.filter((r) => inStageP(r.p) && matchP(r.p))
+    const statuses = Array.from(new Set(tops.map((p) => p.status).filter(Boolean)))
+    const projRows = allRows.filter((r) => (!mf.st.length || mf.st.includes(r.p.status)) && (!mf.growth || (mf.growth === 'up' ? r.gr > 0 : mf.growth === 'down' ? r.gr < 0 : !r.gr)))
       .sort((a, b) => mf.sort === 'growth' ? (b.gr ?? -1e9) - (a.gr ?? -1e9) : mf.sort === 'done' ? b.done - a.done : mf.sort === 'base' ? (b.b || 0) - (a.b || 0) : b.exp - a.exp)
     const sumExp = projRows.reduce((s, r) => s + r.exp, 0), sumGr = projRows.reduce((s, r) => s + (r.gr || 0), 0)
     const hasF = mf.st.length || mf.growth || stage !== 'all' || owner !== 'all' || q
@@ -215,7 +232,7 @@ export default function Workshop({ ce }) {
           {base != null && now != null && <div style={{ position: 'absolute', left: pos(Math.min(base, now)), width: `calc(${pos(Math.max(base, now))} - ${pos(Math.min(base, now))})`, top: 16, height: 10, background: now >= base ? '#8CC63F' : '#F18B0E', borderRadius: 6 }} />}
           {[[base, 'baseline', S.i2], [now, T('сейчас'), '#3B6402'], [planEnd, T('план'), '#1761CB'], [potential, T('потенциал'), '#3B6402']].filter(([v]) => v != null).map(([v, l, col], i) => <div key={i} style={{ position: 'absolute', left: pos(v), top: 0, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}><span style={{ fontSize: 10, color: col, whiteSpace: 'nowrap' }}>{l}</span><span style={{ width: 2, height: 22, background: col, marginTop: 1 }} /></div>)}
         </div>
-        <span style={{ fontSize: 12, color: S.i3 }}>{T('До плана пройдено')} {planEnd && base != null && now != null ? pct(now - base, planEnd - base) : 0}{T('% пути · до потенциала')} {potential && base != null && now != null ? pct(now - base, potential - base) : 0}{T('%. Цифры берутся из таблицы: TOTAL-SALES, PLAN SALES и Target (+) на листе Dashboard.')}</span>
+        <span style={{ fontSize: 12, color: S.i3 }}>{T('До плана пройдено')} {planEnd && base != null && now != null ? pct(now - base, planEnd - base) : 0}{T('% пути · до потенциала')} {potential && base != null && now != null ? pct(now - base, potential - base) : 0}{T('%. Продажи компании и план — из таблицы (TOTAL-SALES, PLAN SALES). Ожидаемый прирост — сумма по проектам из дашборда, с ручными правками.')}</span>
       </div>
 
       <div style={card}>
@@ -233,17 +250,19 @@ export default function Workshop({ ce }) {
 
       <div style={{ ...card, padding: 0, overflowX: 'auto' }}><div style={{ minWidth: 760 }}>
         <div style={{ padding: '14px 20px 6px', fontSize: 16, fontWeight: 600 }}>{T('По направлениям')}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(6,1fr) 1.2fr', gap: 10, padding: '8px 20px', borderBottom: `1px solid ${S.ln}` }}><span style={{ ...th2, textAlign: 'left' }}>{T('Направление')}</span>{['Baseline', T('Сейчас'), '+Expected', T('Цель 2027'), T('Прирост'), T('% цели')].map((h) => <span key={h} style={th2}>{h}</span>)}<span style={th2}>Health</span></div>
-        {dirRows.map((r, i) => { const b = num(r[1]) || 0, n = num(r[2]), e = num(r[3]) || 0
-          return <div key={i} className="ws-row" onClick={() => setStage(stage === r[0] ? 'all' : r[0])} title={T("Показать меры этого направления")} style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(6,1fr) 1.2fr', gap: 10, padding: '11px 20px', fontSize: 14, borderBottom: '1px solid #F1F2F4', alignItems: 'center', cursor: 'pointer', background: stage === r[0] ? '#F4FAF1' : undefined }}>
-            <span style={{ fontWeight: 500 }}>{r[0]}</span><span style={{ textAlign: 'right' }}>{fmt(b)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(n)}</span><span style={{ textAlign: 'right', color: '#3B6402' }}>+{fmt(e)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(b + e)}</span><span style={{ textAlign: 'right' }}>{r[4] || '0'}</span><span style={{ textAlign: 'right' }}>{r[5]}</span><span style={{ textAlign: 'right' }}><span style={{ fontSize: 11, fontWeight: 600, color: S.i2, background: '#F1F2F4', borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap' }}>{r[6]}</span></span>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(7,1fr)', gap: 10, padding: '8px 20px', borderBottom: `1px solid ${S.ln}` }}><span style={{ ...th2, textAlign: 'left' }}>{T('Направление')}</span>{[T('Проектов'), 'Baseline', T('Сейчас'), '+Expected', T('Цель 2027'), T('Прирост'), T('% цели')].map((h) => <span key={h} style={th2}>{h}</span>)}</div>
+        {dirRows.map((r) => { const sv = STAGE_OF[r.c.v] || 'Strategy'
+          return <div key={r.c.v} className="ws-row" onClick={() => setStage(stage === sv ? 'all' : sv)} title={T("Показать меры этого направления")} style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(7,1fr)', gap: 10, padding: '11px 20px', fontSize: 14, borderBottom: '1px solid #F1F2F4', alignItems: 'center', cursor: 'pointer', background: stage === sv ? '#F4FAF1' : undefined }}>
+            <span style={{ fontWeight: 500 }}>{r.c.l}</span><span style={{ textAlign: 'right', color: S.i3 }}>{r.cnt}</span><span style={{ textAlign: 'right' }}>{fmt(r.b)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(r.n)}</span><span style={{ textAlign: 'right', color: '#3B6402' }}>+{fmt(r.e)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(r.b + r.e)}</span><span style={{ textAlign: 'right', color: r.g < 0 ? '#A71F00' : r.g > 0 ? '#3B6402' : S.i3 }}>{r.g > 0 ? '+' : ''}{fmt(r.g)}</span><span style={{ textAlign: 'right' }}>{r.pct == null ? '—' : r.pct + '%'}</span>
           </div> })}
+        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr repeat(7,1fr)', gap: 10, padding: '11px 20px', fontSize: 14, fontWeight: 600, alignItems: 'center' }}><span>{T('Итого')}</span><span style={{ textAlign: 'right', color: S.i3 }}>{baseRows.length}</span><span style={{ textAlign: 'right' }}>{fmt(dirRows.reduce((x, r) => x + r.b, 0))}</span><span style={{ textAlign: 'right' }}>{fmt(dirRows.reduce((x, r) => x + r.n, 0))}</span><span style={{ textAlign: 'right', color: '#3B6402' }}>+{fmt(expTot)}</span><span style={{ textAlign: 'right' }}>{fmt(dirRows.reduce((x, r) => x + r.b, 0) + expTot)}</span><span style={{ textAlign: 'right' }}>{fmt(dirRows.reduce((x, r) => x + r.g, 0))}</span><span /></div>
+        <div style={{ padding: '0 20px 12px', fontSize: 12, color: S.i3 }}>{T('Направления и цифры — по проектам 2027 года (ID P-…) верхнего уровня из дашборда. Baseline и «Сейчас» — суммы по проектам, где они заполнены.')}</div>
       </div></div>
 
       <div style={{ ...card, padding: 0 }}>
-        <div style={{ padding: '14px 20px 6px', display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{T('По мерам (проектам)')}</span><span style={{ fontSize: 12, color: S.i3 }}>{T('Показано')} {projRows.length} {T('из')} {D.top.length} {T('· ожидаемый вклад +')}{fmt(sumExp)} {T('· фактический прирост')} {sumGr > 0 ? '+' : ''}{fmt(sumGr)} {T('· Сейчас =')} {mLbl(nowLbl)}</span></div>
+        <div style={{ padding: '14px 20px 6px', display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{T('По мерам (проектам)')}</span><span style={{ fontSize: 12, color: S.i3 }}>{T('Показано')} {projRows.length} {T('из')} {baseRows.length} {T('· ожидаемый вклад +')}{fmt(sumExp)} {T('· фактический прирост')} {sumGr > 0 ? '+' : ''}{fmt(sumGr)} {T('· Сейчас =')} {mLbl(nowLbl)}</span></div>
         <div style={{ padding: '4px 20px 12px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', borderBottom: `1px solid ${S.ln}` }}>
-          <span style={{ fontSize: 12, color: S.i3 }}>{T('Статус:')}</span>{statuses.map((s) => { const on = mf.st.includes(s); return <button key={s} onClick={() => setMf({ ...mf, st: on ? mf.st.filter((x) => x !== s) : [...mf.st, s] })} style={{ ...chipStyle(on), height: 30, fontSize: 12 }}>{s}</button> })}
+          <span style={{ fontSize: 12, color: S.i3 }}>{T('Статус:')}</span>{statuses.map((s) => { const on = mf.st.includes(s); return <button key={s} onClick={() => setMf({ ...mf, st: on ? mf.st.filter((x) => x !== s) : [...mf.st, s] })} style={{ ...chipStyle(on), height: 30, fontSize: 12 }}>{PROJ_ST[s]?.l || s}</button> })}
           <select value={mf.growth} onChange={(e) => setMf({ ...mf, growth: e.target.value })} aria-label={T("Прирост")} style={fsel}><option value="">{T('Любой прирост')}</option><option value="up">{T('Растут')}</option><option value="down">{T('Падают')}</option><option value="zero">{T('Без изменений')}</option></select>
           <select value={mf.sort} onChange={(e) => setMf({ ...mf, sort: e.target.value })} aria-label={T("Сортировка")} style={fsel}><option value="exp">{T('По ожидаемому вкладу')}</option><option value="growth">{T('По приросту')}</option><option value="done">{T('По выполнению')}</option><option value="base">{T('По baseline')}</option></select>
           {hasF && <button onClick={() => { setMf({ st: [], growth: '', sort: mf.sort }); setStage('all'); setOwner('all'); setQ('') }} style={{ height: 32, border: 'none', background: 'none', color: '#1761CB', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>{T('Сбросить фильтры')}</button>}
@@ -252,10 +271,10 @@ export default function Workshop({ ce }) {
         <div className="ws-scroll" style={{ overflow: 'auto', maxHeight: 'calc(100vh - 220px)' }}><div style={{ minWidth: 820 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '70px minmax(260px,3fr) repeat(5,1fr) 1.4fr', gap: 10, padding: '8px 20px', borderBottom: `1px solid ${S.ln}`, position: 'sticky', top: 0, background: '#fff', zIndex: 2 }}><span style={{ ...th2, textAlign: 'left' }}>ID</span><span style={{ ...th2, textAlign: 'left' }}>{T('Мера')}</span>{['Baseline', T('Сейчас'), '+Expected', T('Цель 2027'), T('Прирост')].map((h) => <span key={h} style={th2}>{h}</span>)}<span style={{ ...th2, textAlign: 'left' }}>{T('Выполнение')}</span></div>
           {projRows.length === 0 && <div style={{ padding: 20, fontSize: 14, color: S.i3 }}>{T('Ничего не найдено — измени фильтры.')}</div>}
-          {projRows.map(({ t, exp, b, n, total, gr, done }) => {
-            return <div key={t.id} className="ws-row" style={{ display: 'grid', gridTemplateColumns: '70px minmax(260px,3fr) repeat(5,1fr) 1.4fr', gap: 10, padding: '10px 20px', fontSize: 13, borderBottom: '1px solid #F1F2F4', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: S.i3 }}>{t.id}</span><span style={{ lineHeight: 1.35 }}>{t.name}<span style={{ display: 'block', fontSize: 11, color: S.i3 }}>{t.stage} · {t.status}</span></span>
-              <span style={{ textAlign: 'right' }}>{fmt(b)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(n)}</span><span style={{ textAlign: 'right', color: '#3B6402' }}>{exp ? '+' + fmt(exp) : '—'}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(total)}</span>
+          {projRows.map(({ p, exp, b, n, total, gr, done, mism, manual }) => {
+            return <div key={p.id} className="ws-row" onClick={() => onOpen(p.id)} title={T('Открыть проект: здесь можно поменять «Было» и «Доп. продажи в месяц»')} style={{ display: 'grid', gridTemplateColumns: '70px minmax(260px,3fr) repeat(5,1fr) 1.4fr', gap: 10, padding: '10px 20px', fontSize: 13, borderBottom: '1px solid #F1F2F4', alignItems: 'center', cursor: 'pointer' }}>
+              <span style={{ fontSize: 12, color: S.i3 }}>{p.id}</span><span style={{ lineHeight: 1.35 }}>{p.name}<span style={{ display: 'block', fontSize: 11, color: S.i3 }}>{(PROJ_CATS.find((c) => c.v === catOf(p)) || {}).l} · {PROJ_ST[p.status]?.l || p.status}{p.owner ? ' · ' + p.owner : ''}</span></span>
+              <span style={{ textAlign: 'right' }}>{fmt(b)}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(n)}</span><span style={{ textAlign: 'right', color: '#3B6402' }} title={[manual ? T('Изменено вручную в дашборде') : '', mism != null ? L(`Подпроекты в сумме +${mism} — не совпадает`, `Subprojects add up to +${mism}, doesn't match`) : ''].filter(Boolean).join(' · ')}>{exp ? '+' + fmt(exp) : '—'}{manual ? ' ✎' : ''}{mism != null && <span style={{ display: 'block', fontSize: 10, color: '#B54708' }}>{L(`подпр. +${mism}`, `subs +${mism}`)}</span>}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{fmt(total)}</span>
               <span style={{ textAlign: 'right', color: gr == null ? S.i3 : gr < 0 ? '#A71F00' : '#3B6402' }}>{gr == null ? '—' : (gr > 0 ? '+' : '') + fmt(gr)}</span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{exp > 0 ? <><span style={{ flex: 1, height: 6, background: '#EEF0F2', borderRadius: 3 }}><span style={{ display: 'block', height: 6, width: done + '%', background: '#8CC63F', borderRadius: 3 }} /></span><span style={{ fontSize: 11, color: S.i2, width: 34, textAlign: 'right' }}>{Math.round(done)}%</span></> : <span style={{ fontSize: 11, color: S.i3 }}>{T('без плана прироста')}</span>}</span>
             </div> })}
@@ -373,7 +392,7 @@ export default function Workshop({ ce }) {
     const tpl = cols.map((c) => c.w + 'px').join(' ')
     let acc = 0; const lefts = cols.map((c) => { const l = acc; if (c.sticky) acc += c.w; return c.sticky ? l : null })
     const R = (r, i, extraStyle) => <div key={i} className="ws-row" style={{ display: 'grid', gridTemplateColumns: tpl, alignItems: 'center', borderBottom: '1px solid #F1F2F4', fontSize: 12, background: r.bg || '#fff', fontWeight: r.bold ? 600 : 400, color: r.color || S.ink, ...extraStyle }}>
-      {r.cells.map((c, k) => <span key={k} className={cols[k].sticky ? 'ws-lbl' : ''} style={{ padding: '8px 6px', textAlign: cols[k].align || 'left', ...(lefts[k] != null ? stickyCol(lefts[k], r.bg || '#fff', k === cols.filter((x) => x.sticky).length - 1 ? { borderRight: `1px solid ${S.ln}` } : {}) : {}), ...(c && c.style) }}>{c && c.v != null ? c.v : c}</span>)}
+      {r.cells.map((c, k) => <span key={k} className={cols[k].sticky ? 'ws-lbl' : ''} style={{ padding: '8px 6px', textAlign: cols[k].align || 'left', ...(lefts[k] != null ? stickyCol(lefts[k], r.bg || '#fff', k === cols.filter((x) => x.sticky).length - 1 ? { borderRight: `1px solid ${S.ln}` } : {}) : {}), ...(c && c.style) }}>{c && typeof c === 'object' && !Array.isArray(c) && !c.$$typeof ? (c.v ?? '') : c}</span>)}
     </div>
     return <div className="ws-scroll" style={scrollBox(minW)}><div style={{ width: cols.reduce((a, c) => a + c.w, 0) }}>
       <div style={{ position: 'sticky', top: 0, zIndex: 3, boxShadow: `0 1px 0 ${S.ln}` }}>
@@ -389,7 +408,7 @@ export default function Workshop({ ce }) {
     <span onClick={() => setDetails(!details)} style={toggleStyle()}><Box on={details} />{T('Показать Status, Stage, Type, Baseline, Expected')}</span>
     <span onClick={() => setHideEmpty(!hideEmpty)} style={toggleStyle()}><Box on={hideEmpty} />{T('Скрыть проекты без продаж')}</span>
   </div>
-  const metaCols = (t) => details ? [{ v: t.status, style: { fontSize: 11, fontWeight: 600, color: t.status === 'In progress' ? '#8A3500' : t.status === 'Planned' ? '#1761CB' : S.i2 } }, { v: t.stage, style: { color: S.i2 } }, { v: t.type, style: { color: S.i2 } }, { v: t.prio, style: { color: S.i2 } }, { v: fmt(t.base) }, { v: fmt(t.exp), style: { color: '#3B6402', fontWeight: 600 } }] : []
+  const metaCols = (t) => details ? [{ v: t.status, style: { fontSize: 11, fontWeight: 600, color: t.status === 'In progress' ? '#8A3500' : t.status === 'Planned' ? '#1761CB' : S.i2 } }, { v: t.stage, style: { color: S.i2 } }, { v: t.type, style: { color: S.i2 } }, { v: t.prio, style: { color: S.i2 } }, { v: fmt(t.id ? dbBase(t) : null) }, { v: fmt(t.id ? dbExp(t) : null), style: { color: '#3B6402', fontWeight: 600 } }] : []
   const metaDefs = details ? [{ w: 92 }, { w: 120 }, { w: 70 }, { w: 44, align: 'right' }, { w: 64, align: 'right' }, { w: 70, align: 'right' }] : []
   const metaHead = details ? ['Status', 'Stage', 'Type', 'Prio', 'Baseline', 'Expected'] : []
   const topRows = D.top.filter((t) => inStage(t.stage) && matchTop(t.id))

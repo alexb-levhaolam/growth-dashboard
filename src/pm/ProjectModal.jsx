@@ -3,7 +3,7 @@ import { T, L } from './i18n'
 import { supabase } from '../lib/supabase'
 import Gantt, { ganttStart } from './Gantt'
 import { SalesTab } from './ProjectSales'
-import { isMe, monday, C, PST, SST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, recentWeeks, Avatar, Pill, Dot, btn, input, label, Modal, HealthPick, PhotoAttach, Chips, saveReport } from './pmlib'
+import { isMe, subsExpectedSum, subsMismatch, monday, C, PST, SST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, recentWeeks, Avatar, Pill, Dot, btn, input, label, Modal, HealthPick, PhotoAttach, Chips, saveReport } from './pmlib'
 
 // ═══ КАРТОЧКА ПРОЕКТА: отчёты по неделям · план и этапы · детали ═══
 export default function ProjectModal({ project: p, allProjects, steps, comments, profile, ce, people, onClose, onOpen, onNewSub, reload, initialTab, sales }) {
@@ -56,7 +56,7 @@ export default function ProjectModal({ project: p, allProjects, steps, comments,
       <div style={{ flex: 1, overflow: 'auto', padding: '22px 28px' }}>
         {tab === 'reports' && <Reports p={p} fam={fam} famComments={famComments} steps={steps} profile={profile} ce={ce} reload={reload} onOpen={onOpen} />}
         {tab === 'plan' && <Plan p={p} mySteps={mySteps} subs={subs} steps={steps} comments={comments} ce={ce} onEdit={setSe} onOpen={onOpen} onNewSub={onNewSub} reload={reload} />}
-        {tab === 'sales' && <SalesTab p={p} sales={sales || []} isA={profile.role === 'admin'} reload={reload} />}
+        {tab === 'sales' && <SalesTab p={p} sales={sales || []} isA={profile.role === 'admin'} reload={reload} allProjects={allProjects} />}
         {tab === 'info' && <Info p={p} subs={subs} steps={steps} ce={ce} isA={profile.role === 'admin'} people={people} upProj={upProj} onOpen={onOpen} allProjects={allProjects} comments={comments} onClose={onClose} reload={reload} />}
       </div>
     </div>
@@ -230,6 +230,7 @@ function Info({ p, subs, steps, ce, isA, people, upProj, onOpen, allProjects, co
         <label style={label}>{T('Было (до проекта)')}<input value={d.baseline} disabled={!ce} inputMode="numeric" onChange={(e) => setD({ ...d, baseline: e.target.value.replace(/\D/g, '') })} placeholder="—" style={input} /></label>
         <label style={label}>{T('Доп. продажи в месяц')}<input value={d.expected_sales} disabled={!ce} inputMode="numeric" onChange={(e) => setD({ ...d, expected_sales: e.target.value.replace(/\D/g, '') })} placeholder="—" style={input} /></label>
       </div>
+      {subs.length > 0 && subsExpectedSum(p, allProjects) != null && <span style={{ fontSize: 12, color: subsMismatch(p, allProjects) != null ? '#B54708' : C.ink4, marginTop: -6 }}>{subsMismatch(p, allProjects) != null ? L(`Подпроекты в сумме: +${subsMismatch(p, allProjects)}. Не совпадает с числом проекта — в расчётах берётся число проекта.`, `Subprojects add up to +${subsMismatch(p, allProjects)}. Doesn't match the project's number; calculations use the project's number.`) : L(`Подпроекты в сумме: +${subsExpectedSum(p, allProjects)} — совпадает.`, `Subprojects add up to +${subsExpectedSum(p, allProjects)}, matches.`)}</span>}
       {ce && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: `1px solid ${C.line}`, paddingTop: 14 }}>
         <label style={label}>{T('Подтянуть историю из старого проекта')}<select value="" onChange={(e) => mergeFrom(e.target.value)} style={input}><option value="">{T('выбрать проект…')}</option>{mergeOpts.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}</select></label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

@@ -108,7 +108,7 @@ function Projects({projects,setProjects,comments,setComments,ce,reports,aIdx,pro
         <span style={{fontSize:13,color:S.i3}}>{T('Показано')} {filtered.length} {T('из')} {active.length} {T('активных')}{syncMsg?' · '+syncMsg:''}</span>
       </div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-        <button onClick={()=>syncWorkshop(false)} disabled={syncing} title={T("Подтянуть проекты и недельные комментарии из Growth Workshop 2027. Автоматически — каждую ночь в 00:00 по Израилю")} style={{fontSize:14,color:'#2F5200',background:'#DDF0B5',border:'1px solid #B9DE73',borderRadius:10,padding:'8px 16px',cursor:'pointer',fontWeight:600,minHeight:40}}>{syncing?T('Синхронизирую…'):T('Обновить из Workshop')}</button>
+        <button onClick={()=>syncWorkshop(false)} disabled={syncing} title={T("Подтянуть проекты и недельные комментарии из Growth Workshop 2027. Только по кнопке, автоматически не обновляется. Ручные правки в дашборде не перезаписываются")} style={{fontSize:14,color:'#2F5200',background:'#DDF0B5',border:'1px solid #B9DE73',borderRadius:10,padding:'8px 16px',cursor:'pointer',fontWeight:600,minHeight:40}}>{syncing?T('Синхронизирую…'):T('Обновить из Workshop')}</button>
         {ce&&<button onClick={()=>setShowNewP(!showNewP)} style={{fontSize:14,color:'#497B02',background:'#fff',border:'1px solid #6E9B0E',borderRadius:10,padding:'8px 16px',cursor:'pointer',fontWeight:600,minHeight:40}}>{showNewP?T('Закрыть'):T('+ Проект')}</button>}
       </div>
     </div>

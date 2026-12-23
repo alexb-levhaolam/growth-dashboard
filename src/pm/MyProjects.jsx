@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { T, L } from './i18n'
 import { supabase } from '../lib/supabase'
-import { needsReport, C, PST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, lastWeekStart, overlapsWeek, mineOf, nextId, Avatar, Pill, Dot, btn, input, chip, seg, label, Modal } from './pmlib'
+import { effExpected, needsReport, C, PST, HEALTH, DIR_COLORS, PROJ_CATS, catOf, dirLabel, iso, parse, addDays, weekLabel, dm, lastWeekStart, overlapsWeek, mineOf, nextId, Avatar, Pill, Dot, btn, input, chip, seg, label, Modal } from './pmlib'
 
 // ═══ МОИ ПРОЕКТЫ ═══
 export default function MyProjects({ projects, allProjects, steps, comments, profile, ce, onOpen, onNew }) {
@@ -46,7 +46,7 @@ function Card({ p, allProjects, steps, comments, need, onOpen }) {
   const b = steps.length ? steps.reduce((m, s) => (s.end_date > m ? s.end_date : m), steps[0].end_date) : p.date_done
   const span = a && b ? Math.max(1, (parse(b) - parse(a)) / 864e5 + 1) : 0
   const today = new Date(); const cur = steps.find((s) => parse(s.start_date) <= today && parse(s.end_date) >= today) || steps.find((s) => s.status !== 'done')
-  const tags = []; if (p.expected_sales) tags.push('+' + p.expected_sales + T('/мес')); if (subs.length) tags.push(subs.length + T(' подпр.'))
+  const ex = effExpected(p); const tags = []; if (ex) tags.push('+' + ex + T('/мес')); if (subs.length) tags.push(subs.length + T(' подпр.'))
   const SC = { todo: '#BFD2F3', doing: '#9BD08A', risk: '#F3A79A', done: '#D3D7DC' }
   return <button onClick={() => onOpen(p.id)} style={{ background: '#fff', border: `1px solid ${['risk', 'blocked'].includes(p.status) ? '#F3A79A' : C.line}`, borderRadius: 16, padding: '16px 18px', textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 12, color: C.ink, fontFamily: 'inherit', height: '100%' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { T } from './i18n'
-import { C, input } from './pmlib'
+import { T, L } from './i18n'
+import { C, input, effExpected, subsMismatch } from './pmlib'
 
 // ═══ Продажи проектов по месяцам (вносят администраторы) ═══
 const MS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
@@ -15,12 +15,12 @@ export async function saveSale(pid, month, val) {
 }
 
 // вкладка «Продажи» в карточке проекта
-export function SalesTab({ p, sales, isA, reload }) {
+export function SalesTab({ p, sales, isA, reload, allProjects = [] }) {
   const months = monthsBack(12)
-  const base = p.baseline ?? null, exp = p.expected_sales ?? null
+  const base = p.baseline ?? null, exp = effExpected(p, allProjects)
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
-      <span style={{ fontSize: 14, color: C.ink3 }}>{T('Было (до проекта)')}: <b style={{ color: C.ink }}>{base ?? '—'}</b> · {T('Доп. продажи в месяц')}: <b style={{ color: '#2C6B21' }}>{exp != null ? '+' + exp : '—'}</b> · {T('Цель')}: <b style={{ color: C.ink }}>{base != null && exp != null ? base + exp : '—'}</b></span>
+      <span style={{ fontSize: 14, color: C.ink3 }}>{T('Было (до проекта)')}: <b style={{ color: C.ink }}>{base ?? '—'}</b> · {T('Доп. продажи в месяц')}: <b style={{ color: '#2C6B21' }}>{exp != null ? '+' + exp : '—'}</b>{subsMismatch(p, allProjects) != null && <span style={{ fontSize: 12, color: '#B54708' }}> · {L(`подпроекты в сумме +${subsMismatch(p, allProjects)}`, `subprojects add up to +${subsMismatch(p, allProjects)}`)}</span>} · {T('Цель')}: <b style={{ color: C.ink }}>{base != null && exp != null ? base + exp : '—'}</b></span>
       <span style={{ fontSize: 12, fontWeight: 600, borderRadius: 999, padding: '4px 10px', background: isA ? '#DFF1D8' : '#F1F3F5', color: isA ? '#2C6B21' : C.ink3 }}>{isA ? T('Ты можешь вносить продажи') : T('Продажи вносят администраторы')}</span>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 10 }}>
@@ -35,9 +35,9 @@ export function SalesTab({ p, sales, isA, reload }) {
 }
 
 // таблица «Продажи проектов за месяц» в месячном отчёте
-export function MonthSalesTable({ projects, sales, month, isA, reload, onOpen, onTune }) {
+export function MonthSalesTable({ projects, sales, month, isA, reload, onOpen, onTune, allProjects = [] }) {
   const [busy, setBusy] = useState('')
-  const rows = projects.map((p) => { const v = salesOf(sales, p.id, month); const base = p.baseline ?? null, exp = p.expected_sales ?? null; const delta = v != null && base != null ? v - base : null; const goal = base != null && exp != null ? base + exp : null; const done = delta != null && exp ? Math.max(0, Math.min(100, Math.round(delta / exp * 100))) : null; return { p, v, base, exp, delta, goal, done } })
+  const rows = projects.map((p) => { const v = salesOf(sales, p.id, month); const base = p.baseline ?? null, exp = effExpected(p, allProjects); const delta = v != null && base != null ? v - base : null; const goal = base != null && exp != null ? base + exp : null; const done = delta != null && exp ? Math.max(0, Math.min(100, Math.round(delta / exp * 100))) : null; return { p, v, base, exp, delta, goal, done } })
   const entered = rows.filter((r) => r.v != null)
   const sum = (k) => entered.reduce((a, r) => a + (r[k] ?? 0), 0)
   const cols = 'minmax(220px, 2fr) 90px 110px 100px 90px 170px'

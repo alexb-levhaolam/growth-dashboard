@@ -139,7 +139,7 @@ function Main({profile}){
 
     {/* YOY */}
     {page==='yoy'&&<YoYReport/>}
-      {page==='workshop'&&<Workshop ce={ce}/>}
+      {page==='workshop'&&<Workshop ce={ce} allProjects={allProjects} projSales={projSales} onOpen={(id)=>{setPmTab('info');setPmOpen(id)}}/>}
       {page==='archive'&&<ProjectArchive allProjects={allProjects} comments={comments} ce={ce} reload={reload}/>}
 
     {/* PROJECTS STANDALONE */}
