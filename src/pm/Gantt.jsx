@@ -18,8 +18,12 @@ export function useTip() {
   return [el, (e, title, text) => setTip({ x: e.clientX, y: e.clientY, title, text }), () => setTip(null)]
 }
 
-export default function Gantt({ rows, weeks = 26, start, colW = 44, labelW = 280, mode = 'bars', editable = false, onStepClick, onSaved, headLabel }) {
+export default function Gantt({ rows, weeks: weeksProp, start, colW = 44, labelW = 280, mode = 'bars', editable = false, onStepClick, onSaved, headLabel }) {
   const t0 = start || ganttStart()
+  // без явного weeks — минимум до конца года (через полгода от старта), дальше — до конца последнего этапа
+  const weeks = weeksProp || (() => { const h = addDays(t0, 26 * 7); let last = new Date(h.getFullYear(), 11, 31)
+    rows.forEach((r) => (r.steps || []).forEach((st) => { const e = st.end_date && parse(st.end_date); if (e && e > last) last = e }))
+    return Math.min(130, Math.max(26, Math.ceil((last - t0) / DAY / 7) + 1)) })()
   const [over, setOver] = useState({}) // локальные даты во время/после перетаскивания
   const drag = useRef(null)
   const [tipEl, showTip, hideTip] = useTip()
