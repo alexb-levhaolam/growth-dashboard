@@ -3,6 +3,7 @@ import { T, L } from '../pm/i18n'
 import { supabase } from '../lib/supabase'
 import { S, Label, chipStyle, ACC, PROJ_CATS, PROJ_ST, catOf } from '../lib/ui'
 import { effExpected, subsMismatch, isGrowthProject } from '../pm/pmlib'
+import { MODEL50, MODEL_NAME, MODEL_CHANNELS } from '../lib/model50'
 
 // ═══ WORKSHOP 2027 — зеркало таблицы Growth Workshop 2027 ═══
 const STAGES = ['Brand Awareness', 'Acquisition', 'Win-Back', 'Retention', 'Strategy']
@@ -119,6 +120,15 @@ export default function Workshop({ ce, allProjects = [], projSales = [], onOpen 
   }
   useEffect(() => { if (!WS_MEM) load() }, [])
   const D = useMemo(() => (raw ? parse(raw.tabs) : null), [raw])
+  // факт продаж за месяцы, которых ещё нет в таблице Workshop, — из Daily Tracking (как в месячном отчёте)
+  const [daily, setDaily] = useState({})
+  const curMonth = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') })()
+  useEffect(() => {
+    if (!D) return
+    const last = D.months[D.lastIdx] || '2026-10'; const need = []
+    for (let d = new Date(+last.slice(0, 4), +last.slice(5, 7), 1); ; d.setMonth(d.getMonth() + 1)) { const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); if (k > curMonth) break; need.push(k) }
+    need.forEach((k) => { if (daily[k]) return; fetch('/api/monthly?month=' + k).then((r) => r.json()).then((x) => { if (x && !x.error && x.totalSales != null) setDaily((p) => ({ ...p, [k]: { sales: x.totalSales, days: x.daysWithData } })) }).catch(() => {}) })
+  }, [D])
 
   if (loading && !D) return <div style={{ ...card, color: S.i3 }}>{T('Загружаю Growth Workshop 2027…')}</div>
   if (err && !D) return <div style={{ ...card, color: '#A71F00' }}>{T('Не удалось загрузить таблицу:')} {err} <button onClick={load} style={{ ...chipStyle(false), marginLeft: 8 }}>{T('Повторить')}</button></div>
@@ -188,9 +198,18 @@ export default function Workshop({ ce, allProjects = [], projSales = [], onOpen 
   const Dash = () => {
     const mi = (k) => D.months.indexOf(k)
     const TS = D.special['TOTAL-SALES'] || []; const PS = D.special['PLAN SALES'] || []
-    const iBase = mi('2026-10'); const base = TS[iBase]; const now = TS[D.lastIdx]; const nowLbl = D.months[D.lastIdx] || '—'
-    const planEnd = PS[mi('2027-12')]
-    const lastM = D.months[D.lastIdx]
+    // факт: таблица Workshop (TOTAL-SALES), дальше — Daily Tracking; план: модель 5.0 с окт 26, раньше — план из таблицы
+    const factOf = (k) => { const i = mi(k); const v = i >= 0 ? TS[i] : null; return v != null ? v : (daily[k]?.sales ?? null) }
+    const planOf = (k) => MODEL50[k]?.total ?? (mi(k) >= 0 ? PS[mi(k)] : null)
+    const base = factOf('2026-10')
+    const planEnd = MODEL50['2027-12']?.total ?? null
+    const dimOf = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7), 0).getDate()
+    const fullMonths = D.months.concat(Object.keys(daily)).filter((k, i, a) => a.indexOf(k) === i).filter((k) => k < curMonth && factOf(k) != null).sort()
+    const lastFull = fullMonths[fullMonths.length - 1]
+    // «Сейчас» по проектам — последний полный месяц, за который в дашборде внесены продажи проектов
+    const psMonths = projSales.filter((x) => x.sales != null).map((x) => String(x.month).slice(0, 7)).filter((k) => k < curMonth).sort()
+    const lastM = psMonths[psMonths.length - 1] || D.months[D.lastIdx]
+    const nowLbl = lastM
     const tops = liveP.filter((p) => (!p.parent_id || !liveP.some((x) => x.id === p.parent_id)) && isGrowthProject(p, allProjects))
     const nowOf = (p) => { const r = projSales.find((x) => x.project_id === p.id && String(x.month).slice(0, 7) === lastM); if (r && r.sales != null) return Number(r.sales); const t = D.top.find((x) => x.id === (p.workshop_id || p.id)); return t ? (t.months[D.lastIdx] ?? null) : null }
     const mkRow = (p) => { const exp = Number(effExpected(p)) || 0; const b = p.baseline ?? null; const n = nowOf(p); const gr = b != null && n != null ? n - b : null; return { p, exp, b, n, total: (b || 0) + exp, gr, done: exp > 0 && gr != null ? Math.max(0, Math.min(100, gr / exp * 100)) : 0, mism: subsMismatch(p, liveP), manual: (p.manual_fields || []).includes('expected_sales') } }
@@ -200,14 +219,23 @@ export default function Workshop({ ce, allProjects = [], projSales = [], onOpen 
     const matchP = (p) => (!ql2 || (p.id + ' ' + (p.workshop_id || '') + ' ' + p.name + ' ' + (p.owner || '')).toLowerCase().includes(ql2)) && (!ownerFirst || String(p.owner || '').toLowerCase().includes(ownerFirst))
     const inStageP = (p) => stage === 'all' || (STAGE_OF[catOf(p)] || 'Strategy') === stage
     const potential = base != null ? base + expTot : null
-    const pct = (a, b) => (b ? Math.round(a / b * 100) : 0)
+    const need = planEnd != null && base != null ? planEnd - base : null
+    const cover = need > 0 ? Math.round(expTot / need * 100) : null
     const mLbl = (k) => { const [y, m] = String(k).split('-'); return MN[+m - 1] + ' ' + y.slice(2) }
-    const scaleMax = Math.max(potential || 0, planEnd || 0, ...TS.filter((v) => v != null)) * 1.05 || 1
-    const pos = (v) => Math.max(0, Math.min(100, v / scaleMax * 100)) + '%'
-    // график: факт, план, потенциал (линейно от baseline до потенциала к дек 27)
-    const i0 = Math.max(0, mi('2026-01')); const iEnd = mi('2027-12'); const iStart = iBase
-    const series = D.months.slice(i0, iEnd + 1).map((k, j) => { const i = i0 + j; const pot = base != null && i >= iStart ? base + (potential - base) * (i - iStart) / Math.max(1, iEnd - iStart) : null; return { k, fact: TS[i], plan: PS[i], pot } })
-    const maxC = Math.max(1, ...series.map((x) => Math.max(x.fact || 0, x.plan || 0, x.pot || 0))) * 1.05
+    const pctD = (f, p) => (p ? Math.round((f / p - 1) * 100) : null)
+    const sgn = (v) => (v > 0 ? '+' : '') + v
+    // график: янв 26 – дек 27
+    const chartMonths = []; for (let d = new Date(2026, 0, 1); d <= new Date(2027, 11, 1); d.setMonth(d.getMonth() + 1)) chartMonths.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'))
+    const iS = chartMonths.indexOf('2026-10'), iE = chartMonths.length - 1
+    const series = chartMonths.map((k, i) => ({ k, fact: factOf(k), partial: k === curMonth, plan: planOf(k), dev: factOf(k) != null && planOf(k) ? pctD(factOf(k), k === curMonth && daily[k] ? Math.round(planOf(k) * daily[k].days / dimOf(k)) : planOf(k)) : null, pot: base != null && i >= iS ? Math.round(base + (potential - base) * (i - iS) / Math.max(1, iE - iS)) : null }))
+    const maxC = Math.max(1, ...series.map((x) => Math.max(x.fact || 0, x.plan || 0, x.pot || 0))) * 1.08
+    // карточки
+    const lf = lastFull ? { k: lastFull, f: factOf(lastFull), p: planOf(lastFull) } : null
+    const cm = daily[curMonth] ? { k: curMonth, f: daily[curMonth].sales, days: daily[curMonth].days, p: planOf(curMonth) } : null
+    const cmPlanToDate = cm && cm.p ? Math.round(cm.p * cm.days / dimOf(curMonth)) : null
+    // таблица план/факт: окт 26 – дек 27
+    const pfMonths = Object.keys(MODEL50).sort()
+    const ytd = pfMonths.filter((k) => k < curMonth && factOf(k) != null).reduce((a, k) => ({ f: a.f + factOf(k), p: a.p + (planOf(k) || 0) }), { f: 0, p: 0 })
     const dirRows = PROJ_CATS.map((c) => { const rs = baseRows.filter((r) => catOf(r.p) === c.v); if (!rs.length) return null; const b = rs.reduce((x, r) => x + (r.b || 0), 0), n = rs.reduce((x, r) => x + (r.n || 0), 0), e = rs.reduce((x, r) => x + r.exp, 0), g = rs.reduce((x, r) => x + (r.gr || 0), 0); return { c, cnt: rs.length, b, n, e, g, pct: e > 0 ? Math.round(g / e * 100) : null } }).filter(Boolean)
     const allRows = baseRows.filter((r) => inStageP(r.p) && matchP(r.p))
     const statuses = Array.from(new Set(tops.map((p) => p.status).filter(Boolean)))
@@ -218,34 +246,54 @@ export default function Workshop({ ce, allProjects = [], projSales = [], onOpen 
     const fsel = { height: 32, border: `1px solid ${S.ln}`, borderRadius: 9, padding: '0 8px', fontSize: 13, background: '#fff', fontFamily: 'inherit' }
     const Big = ({ l, v, sub, color }) => <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 130 }}><span style={{ fontSize: 12, color: S.i3 }}>{l}</span><span style={{ fontSize: 28, fontWeight: 600, color: color || S.ink, lineHeight: 1.15 }}>{v}</span>{sub && <span style={{ fontSize: 12, color: S.i3 }}>{sub}</span>}</div>
     const th2 = { fontSize: 11, fontWeight: 600, color: S.i3, textAlign: 'right' }
+    const Kpi = ({ l, v, sub, tone }) => <div style={{ background: '#F7F8F9', borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}><span style={{ fontSize: 12, color: S.i3 }}>{l}</span><span style={{ fontSize: 26, fontWeight: 600, lineHeight: 1.15, color: tone === 'good' ? '#3B6402' : tone === 'bad' ? '#A71F00' : tone === 'plan' ? '#1761CB' : S.ink }}>{v}</span>{sub && <span style={{ fontSize: 12, color: S.i2, lineHeight: 1.4 }}>{sub}</span>}</div>
+    const dcol = (d) => (d == null ? S.i3 : d >= 0 ? '#3B6402' : d >= -10 ? '#B54708' : '#A71F00')
     return <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          {Big({ l: T('Baseline · окт 26'), v: fmt(base), sub: T('продаж в месяц сейчас') })}
-          {Big({ l: L(`Сейчас · ${mLbl(nowLbl)}`, `Now · ${mLbl(nowLbl)}`), v: fmt(now), sub: base != null && now != null ? L(`${now - base >= 0 ? '+' : ''}${fmt(now - base)} к baseline`, `${now - base >= 0 ? '+' : ''}${fmt(now - base)} vs baseline`) : '' })}
-          {Big({ l: T('План · дек 27'), v: fmt(planEnd), sub: planEnd && base != null ? L(`+${fmt(planEnd - base)} к baseline · ориентир`, `+${fmt(planEnd - base)} vs baseline · target`): 'PLAN SALES', color: '#1761CB' })}
-          {Big({ l: T('Потенциал мер · конец 2027'), v: fmt(potential), sub: L(`baseline + ${fmt(expTot)} от мер · если всё сработает`, `baseline + ${fmt(expTot)} from measures · if everything works`), color: '#3B6402' })}
+      <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{T('Идём ли к плану 2027')}</span><span style={{ fontSize: 12, color: S.i3 }}>{L(`План — ${MODEL_NAME} (LH Sales plan 2026–2027). Факт — таблица Workshop и Daily Tracking. Меры — проекты P-… из дашборда.`, `Plan: ${MODEL_NAME} (LH Sales plan 2026–2027). Actuals: Workshop sheet and Daily Tracking. Measures: P-… projects in the dashboard.`)}</span></div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+          {lf && <Kpi l={L(`Факт · ${mLbl(lf.k)}`, `Actual · ${mLbl(lf.k)}`)} v={fmt(lf.f)} tone={lf.p && lf.f >= lf.p ? 'good' : 'bad'} sub={lf.p ? L(`план ${fmt(lf.p)} · ${sgn(pctD(lf.f, lf.p))}%`, `plan ${fmt(lf.p)} · ${sgn(pctD(lf.f, lf.p))}%`) : ''} />}
+          {cm && <Kpi l={L(`${mLbl(cm.k)} · идёт, ${cm.days} дн.`, `${mLbl(cm.k)} · in progress, ${cm.days} d`)} v={fmt(cm.f)} tone={cmPlanToDate && cm.f >= cmPlanToDate ? 'good' : 'bad'} sub={cmPlanToDate ? L(`план на сегодня ${fmt(cmPlanToDate)} · ${sgn(pctD(cm.f, cmPlanToDate))}% · на месяц ${fmt(cm.p)}`, `plan to date ${fmt(cmPlanToDate)} · ${sgn(pctD(cm.f, cmPlanToDate))}% · month ${fmt(cm.p)}`) : ''} />}
+          <Kpi l={L(`План · дек 27 (${MODEL_NAME})`, `Plan · Dec 27 (${MODEL_NAME})`)} v={fmt(planEnd)} tone="plan" sub={need != null ? L(`нужно +${fmt(need)} в месяц к baseline окт 26 (${fmt(base)})`, `needs +${fmt(need)}/mo vs Oct 26 baseline (${fmt(base)})`) : ''} />
+          <Kpi l={T('Меры покрывают план')} v={cover != null ? cover + '%' : '—'} tone={cover != null && cover >= 100 ? 'good' : 'bad'} sub={need != null ? L(`проекты дают +${fmt(expTot)} из нужных +${fmt(need)} · ${expTot >= need ? 'запас +' + fmt(expTot - need) : 'не хватает ' + fmt(need - expTot)}`, `projects add +${fmt(expTot)} of +${fmt(need)} needed · ${expTot >= need ? 'buffer +' + fmt(expTot - need) : 'short by ' + fmt(need - expTot)}`) : ''} />
         </div>
-        <div style={{ position: 'relative', height: 44, marginTop: 4 }}>
-          <div style={{ position: 'absolute', left: 0, right: 0, top: 16, height: 10, background: '#EEF0F2', borderRadius: 6 }} />
-          {base != null && potential != null && <div style={{ position: 'absolute', left: pos(base), width: `calc(${pos(potential)} - ${pos(base)})`, top: 16, height: 10, background: '#E4F2C8', borderRadius: 6 }} />}
-          {base != null && now != null && <div style={{ position: 'absolute', left: pos(Math.min(base, now)), width: `calc(${pos(Math.max(base, now))} - ${pos(Math.min(base, now))})`, top: 16, height: 10, background: now >= base ? '#8CC63F' : '#F18B0E', borderRadius: 6 }} />}
-          {[[base, 'baseline', S.i2], [now, T('сейчас'), '#3B6402'], [planEnd, T('план'), '#1761CB'], [potential, T('потенциал'), '#3B6402']].filter(([v]) => v != null).map(([v, l, col], i) => <div key={i} style={{ position: 'absolute', left: pos(v), top: 0, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}><span style={{ fontSize: 10, color: col, whiteSpace: 'nowrap' }}>{l}</span><span style={{ width: 2, height: 22, background: col, marginTop: 1 }} /></div>)}
-        </div>
-        <span style={{ fontSize: 12, color: S.i3 }}>{T('До плана пройдено')} {planEnd && base != null && now != null ? pct(now - base, planEnd - base) : 0}{T('% пути · до потенциала')} {potential && base != null && now != null ? pct(now - base, potential - base) : 0}{T('%. Продажи компании и план — из таблицы (TOTAL-SALES, PLAN SALES). Ожидаемый прирост — сумма по проектам из дашборда, с ручными правками.')}</span>
+        {ytd.p > 0 && <span style={{ fontSize: 13, color: S.i2, lineHeight: 1.5 }}>{L(`С октября 2026 по модели: план ${fmt(ytd.p)}, факт ${fmt(ytd.f)} (${sgn(pctD(ytd.f, ytd.p))}%). `, `Since Oct 2026: plan ${fmt(ytd.p)}, actual ${fmt(ytd.f)} (${sgn(pctD(ytd.f, ytd.p))}%). `)}{need != null && (expTot >= need ? L(`Если проекты дадут заложенный прирост, к декабрю 2027 выходим на ${fmt(potential)} продаж в месяц — выше плана.`, `If projects deliver their expected growth, we reach ${fmt(potential)} sales/mo by Dec 2027, above plan.`) : L(`Даже если все проекты сработают, к декабрю 2027 будет ${fmt(potential)} продаж в месяц — на ${fmt(planEnd - potential)} ниже плана. Нужны новые меры или пересмотр плана.`, `Even if every project delivers, Dec 2027 lands at ${fmt(potential)}/mo, ${fmt(planEnd - potential)} below plan. New measures or a plan review are needed.`))}</span>}
       </div>
 
       <div style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{T('Продажи компании: факт, план и потенциал')}</span><span style={{ display: 'flex', gap: 14, fontSize: 12, color: S.i2, flexWrap: 'wrap' }}><span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: '#8CC63F', marginRight: 5 }} />{T('факт')}</span><span><span style={{ display: 'inline-block', width: 12, height: 3, background: '#1761CB', marginRight: 5, verticalAlign: 'middle' }} />{T('план (PLAN SALES)')}</span><span><span style={{ display: 'inline-block', width: 12, height: 0, borderTop: '2px dashed #3B6402', marginRight: 5, verticalAlign: 'middle' }} />{T('потенциал мер')}</span></span></div>
-        <div style={{ overflowX: 'auto' }}><div style={{ display: 'grid', gridTemplateColumns: `repeat(${series.length},minmax(28px,1fr))`, gap: 5, alignItems: 'end', height: 210, minWidth: series.length * 33 }}>
-          {series.map((x, i) => <div key={i} title={L(`${mLbl(x.k)}: факт ${fmt(x.fact) || '—'} · план ${fmt(x.plan) || '—'} · потенциал ${fmt(x.pot) || '—'}`, `${mLbl(x.k)}: actual ${fmt(x.fact) || '—'} · plan ${fmt(x.plan) || '—'} · potential ${fmt(x.pot) || '—'}`)} style={{ position: 'relative', height: 210, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center' }}>
-            {x.pot != null && <span style={{ position: 'absolute', left: 0, right: 0, borderTop: '2px dashed #3B6402', bottom: Math.round(x.pot / maxC * 180) }} />}
-            {x.plan != null && <span style={{ position: 'absolute', left: 0, right: 0, height: 3, background: '#1761CB', bottom: Math.round(x.plan / maxC * 180) }} />}
-            <span style={{ fontSize: 9, color: S.i2, marginBottom: 3 }}>{fmt(x.fact)}</span>
-            <span style={{ width: '100%', maxWidth: 26, height: x.fact ? Math.round(x.fact / maxC * 180) : 0, background: i0 + i === iBase ? '#6E9B0E' : '#8CC63F', borderRadius: '5px 5px 2px 2px' }} />
-          </div>)}
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${series.length},minmax(28px,1fr))`, gap: 5, minWidth: series.length * 33, marginTop: 6 }}>{series.map((x, i) => <span key={i} style={{ fontSize: 10, color: i0 + i === iBase ? '#3B6402' : S.i3, fontWeight: x.k.endsWith('-01') || i0 + i === iBase ? 600 : 400, textAlign: 'center' }}>{mLbl(x.k).split(' ')[0]}{x.k.endsWith('-01') ? ' ' + x.k.slice(2, 4) : ''}</span>)}</div></div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{T('Продажи компании: факт, план и потенциал')}</span><span style={{ display: 'flex', gap: 14, fontSize: 12, color: S.i2, flexWrap: 'wrap' }}><span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: '#8CC63F', marginRight: 5 }} />{T('факт')}</span><span><span style={{ display: 'inline-block', width: 12, height: 3, background: '#1761CB', marginRight: 5, verticalAlign: 'middle' }} />{L(`план (с окт 26 — ${MODEL_NAME})`, `plan (${MODEL_NAME} from Oct 26)`)}</span><span><span style={{ display: 'inline-block', width: 12, borderTop: '2px dashed #3B6402', marginRight: 5, verticalAlign: 'middle' }} />{T('потенциал мер')}</span></span></div>
+        <div style={{ overflowX: 'auto' }}><div style={{ minWidth: series.length * 36 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${series.length},minmax(30px,1fr))`, gap: 6, alignItems: 'end', height: 230 }}>
+            {series.map((x) => { const d = x.fact != null && x.plan ? pctD(x.fact, x.partial && daily[x.k] ? Math.round(x.plan * daily[x.k].days / dimOf(x.k)) : x.plan) : null
+              return <div key={x.k} title={L(`${mLbl(x.k)}: факт ${fmt(x.fact) || '—'}${x.partial ? ' (месяц идёт)' : ''} · план ${fmt(x.plan) || '—'} · потенциал ${fmt(x.pot) || '—'}`, `${mLbl(x.k)}: actual ${fmt(x.fact) || '—'}${x.partial ? ' (in progress)' : ''} · plan ${fmt(x.plan) || '—'} · potential ${fmt(x.pot) || '—'}`)} style={{ position: 'relative', height: 230, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center' }}>
+                {x.pot != null && <span style={{ position: 'absolute', left: 0, right: 0, borderTop: '2px dashed #3B6402', bottom: Math.round(x.pot / maxC * 196) }} />}
+                {x.plan != null && <span style={{ position: 'absolute', left: -2, right: -2, height: 3, background: '#1761CB', borderRadius: 2, bottom: Math.round(x.plan / maxC * 196) }} />}
+                {x.fact != null && <span style={{ fontSize: 10, color: S.i2, marginBottom: 2, whiteSpace: 'nowrap' }}>{fmt(x.fact)}</span>}
+                <span style={{ width: '100%', maxWidth: 26, height: x.fact ? Math.round(x.fact / maxC * 196) : 0, background: x.partial ? 'repeating-linear-gradient(45deg,#BFE08A,#BFE08A 4px,#D7ECB2 4px,#D7ECB2 8px)' : x.k === '2026-10' ? '#6E9B0E' : '#8CC63F', borderRadius: '5px 5px 2px 2px' }} />
+              </div> })}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${series.length},minmax(30px,1fr))`, gap: 6, marginTop: 6 }}>{series.map((x) => <span key={x.k} style={{ fontSize: 10, color: x.k === curMonth ? S.ink : x.k === '2026-10' ? '#3B6402' : S.i3, fontWeight: x.k.endsWith('-01') || x.k === '2026-10' || x.k === curMonth ? 600 : 400, textAlign: 'center', whiteSpace: 'nowrap' }}>{mLbl(x.k).split(' ')[0]}{x.k.endsWith('-01') ? ' ' + x.k.slice(2, 4) : ''}</span>)}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${series.length},minmax(30px,1fr))`, gap: 6, marginTop: 2 }}>{series.map((x) => <span key={x.k} style={{ fontSize: 10, fontWeight: 600, color: dcol(x.dev), textAlign: 'center', whiteSpace: 'nowrap' }}>{x.dev != null ? sgn(x.dev) + '%' : ''}</span>)}</div>
+        </div></div>
+        <span style={{ display: 'block', marginTop: 10, fontSize: 12, color: S.i3 }}>{L(`Под месяцем — отклонение факта от плана (для текущего месяца — от плана на сегодня). Тёмный столбик — октябрь 26, точка отсчёта (baseline). Потенциал — baseline + ожидаемый прирост проектов, равномерно к дек 27.`, `Under each month: deviation from plan (for the current month, from plan to date). Dark bar: Oct 26 baseline. Potential: baseline + projects' expected growth, spread evenly to Dec 27.`)}</span>
+      </div>
+
+      <div style={{ ...card, padding: 0 }}>
+        <div style={{ padding: '14px 20px 8px', display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}><span style={{ fontSize: 16, fontWeight: 600 }}>{L(`План и факт по месяцам · ${MODEL_NAME}`, `Plan vs actual by month · ${MODEL_NAME}`)}</span><span style={{ fontSize: 12, color: S.i3 }}>{T('Каналы — что заложено в модели на месяц')}</span></div>
+        <div className="ws-scroll" style={{ overflowX: 'auto' }}><table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 1100, fontSize: 13 }}>
+          <thead><tr style={{ borderTop: `1px solid ${S.ln}`, borderBottom: `1px solid ${S.ln}` }}>{[T('Месяц'), T('План'), T('Факт'), '%', 'Δ', ...MODEL_CHANNELS.map(([, l]) => l), T('Бюджет ADS'), 'CPO Total'].map((h, i) => <th key={i} style={{ ...th2, padding: '8px 10px', textAlign: i === 0 ? 'left' : 'right', whiteSpace: 'nowrap', position: i === 0 ? 'sticky' : undefined, left: 0, background: '#fff' }}>{h}</th>)}</tr></thead>
+          <tbody>{pfMonths.map((k) => { const m5 = MODEL50[k]; const f = factOf(k); const part = k === curMonth; const pp = part && daily[k] ? Math.round(m5.total * daily[k].days / dimOf(k)) : m5.total; const d = f != null ? pctD(f, pp) : null
+            return <tr key={k} style={{ borderBottom: '1px solid #F1F2F4', background: part ? '#FBFDF6' : undefined }}>
+              <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontWeight: part ? 600 : 400, position: 'sticky', left: 0, background: part ? '#FBFDF6' : '#fff' }}>{mLbl(k)}{part ? L(' · идёт', ' · now') : ''}{k === '2027-12' ? L(' · цель', ' · target') : ''}</td>
+              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600, color: '#1761CB' }}>{fmt(m5.total)}</td>
+              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{f != null ? fmt(f) : '—'}</td>
+              <td style={{ padding: '8px 10px', textAlign: 'right', color: dcol(d) }}>{d != null ? (part ? L('на сегодня ', 'to date ') : '') + sgn(d) + '%' : ''}</td>
+              <td style={{ padding: '8px 10px', textAlign: 'right', color: dcol(d) }}>{f != null && !part ? sgn(f - m5.total) : ''}</td>
+              {MODEL_CHANNELS.map(([c]) => <td key={c} style={{ padding: '8px 10px', textAlign: 'right', color: S.i2 }}>{m5[c] ? fmt(m5[c]) : '—'}</td>)}
+              <td style={{ padding: '8px 10px', textAlign: 'right', color: S.i2 }}>${fmt(m5.ads)}</td>
+              <td style={{ padding: '8px 10px', textAlign: 'right', color: S.i2 }}>${fmt(m5.cpoTotal)}</td>
+            </tr> })}</tbody>
+        </table></div>
       </div>
 
       <div style={{ ...card, padding: 0, overflowX: 'auto' }}><div style={{ minWidth: 760 }}>

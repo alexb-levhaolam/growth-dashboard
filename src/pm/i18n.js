@@ -4,6 +4,11 @@ try { LANG = localStorage.getItem('lh_lang') || 'ru' } catch (e) {}
 export const getLang = () => LANG
 export const setLang = (l) => { try { localStorage.setItem('lh_lang', l) } catch (e) {} window.location.reload() }
 const EN = {
+"Идём ли к плану 2027": "Are we on track for the 2027 plan",
+"Меры покрывают план": "Measures cover the plan",
+"Каналы — что заложено в модели на месяц": "Channels: what the model expects each month",
+"Месяц": "Month",
+"Бюджет ADS": "ADS budget",
 "Направления и цифры — по проектам 2027 года (ID P-…) верхнего уровня из дашборда. Baseline и «Сейчас» — суммы по проектам, где они заполнены.": "Directions and numbers come from top-level 2027 projects (ID P-…) in the dashboard. Baseline and Now are sums over projects where they are filled in.",
 "(сумма подпроектов)": "(sum of subprojects)",
 "Сумма подпроектов. Меняется в самих подпроектах.": "Sum of subprojects. Change it in the subprojects themselves.",
